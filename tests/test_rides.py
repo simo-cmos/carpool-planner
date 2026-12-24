@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
@@ -18,7 +19,7 @@ from fastapi.testclient import TestClient
 from app.database import execute, get_setting, init_db
 from app.main import app
 from app.pois import FoodLookupUnavailable
-from app.services import clear_all_data, list_participants, list_trip_invites, list_trip_responses
+from app.services import clear_all_data, list_participants, list_saved_destinations, list_trip_invites, list_trip_responses
 from app.services.rides import choose_food_stop, current_plan, food_vote_tally, guest_plan_status, maps_links
 from app.time_utils import time_text_to_minutes
 
@@ -237,6 +238,29 @@ class RidesTests(unittest.TestCase):
         self._add_stop([_place("Mystery", 44.65, 11.0, None)])
         self.assertIn("Opening hours unknown", self.client.get("/plan?tab=results").text)
 
+    def test_with_a_date_the_food_stop_is_checked_for_that_day(self) -> None:
+        self._guest_trip()
+        self._import_and_plan()
+        weekdays_only = _place("Weekday Pizza", 44.65, 11.0, "Mo-Fr 18:00-23:00")
+        always = _place("Daily Pizza", 44.65, 11.06)
+        monday = date.today() + timedelta(days=7 - date.today().weekday())
+        for day, expected in ((monday, "Weekday Pizza"), (monday + timedelta(days=5), "Daily Pizza")):
+            self.client.post("/destination", data=DESTINATION | {"trip_date": day.isoformat()})
+            self._add_stop([weekdays_only, always])
+            stop = current_plan()["best_result"]["food_stop"]
+            self.assertEqual((stop["name"], stop["open"]), (expected, "open"))
+        # Moving the trip keeps the stop, and says when it no longer works.
+        self._add_stop([_place("Weekend Pizza", 44.65, 11.0, "Sa-Su 18:00-23:00")])
+        self.client.post("/destination", data=DESTINATION | {"trip_date": monday.isoformat()})
+        self.assertIn("Closed at that time on Mon", self.client.get("/plan?tab=results").text)
+
+    def test_visit_before_midnight_belongs_to_the_day_before_arrival(self) -> None:
+        from app.services.rides import _open_during_visit
+
+        self.client.post("/destination", data=DESTINATION | {"trip_date": "2027-01-10"})  # a Sunday
+        self.assertEqual(_open_during_visit("Sa 18:00-24:00", -60, -30), "open")
+        self.assertEqual(_open_during_visit("Su 18:00-24:00", -60, -30), "closed")
+
     def test_a_place_that_is_surely_open_wins_a_close_call(self) -> None:
         self._guest_trip()
         self._import_and_plan()
@@ -333,6 +357,51 @@ class RidesTests(unittest.TestCase):
         self.assertEqual(json.loads(backup)["food_stop"]["name"], "Near Pizza")
 
     # --- Google Maps links ---
+
+    def test_date_is_optional_and_changing_it_keeps_the_plan(self) -> None:
+        self._guest_trip()
+        self._import_and_plan()
+        plan = current_plan()
+        for page in ("/", "/share", "/plan?tab=places", self.pages["Remy"]):
+            self.assertEqual(self.client.get(page).status_code, 200)
+        self.assertNotIn("Date: ", self.client.get("/share").text)
+        self.client.post("/destination", data=DESTINATION | {"trip_date": "2027-01-08"})
+        self.assertEqual(current_plan(), plan)
+        self.assertIn("Date: Fri 8 Jan", self.client.get("/share").text)
+        self.assertIn("Fri 8 Jan", self.client.get("/").text)
+
+    def test_wrong_date_is_explained(self) -> None:
+        response = self.client.post("/destination", data=DESTINATION | {"trip_date": "tomorrow"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Use a valid date, or leave it empty.", response.text)
+
+    def test_guests_see_the_date(self) -> None:
+        self.client.post("/destination", data=DESTINATION | {"trip_date": "2027-01-08"})
+        self.client.post("/invites", data={"trip_name": "Harbour night"})
+        invite = list_trip_invites()[0]
+        self.assertIn("Fri 8 Jan", self.client.get(f"/invite/{invite['token']}").text)
+        self._reply("Remy", 44.80)
+        self.assertIn("Fri 8 Jan", self.client.get(self.pages["Remy"]).text)
+        self.client.post("/language", data={"language": "it"})
+        self.assertIn("ven 8 gen", self.client.get(self.pages["Remy"]).text)
+
+    def test_favorites_keep_the_date_and_old_trips_lose_theirs(self) -> None:
+        from app.services.common import current_workspace_snapshot, get_destination, load_workspace_snapshot
+
+        ahead = (date.today() + timedelta(days=9)).isoformat()
+        self.client.post("/destination", data=DESTINATION | {"trip_date": ahead})
+        snapshot = current_workspace_snapshot()
+        load_workspace_snapshot(snapshot)
+        self.assertEqual(get_destination()["trip_date"], ahead)
+        self.client.post("/destination/favorite", data={})
+        self.client.post(f"/destination/favorite/{list_saved_destinations()[0]['id']}/apply")
+        self.assertEqual(get_destination()["trip_date"], ahead)
+        snapshot["destination"]["trip_date"] = (date.today() - timedelta(days=30)).isoformat()
+        load_workspace_snapshot(snapshot)
+        self.assertIsNone(get_destination()["trip_date"])
+        del snapshot["destination"]["trip_date"]  # a trip file from before dates existed
+        load_workspace_snapshot(snapshot)
+        self.assertIsNone(get_destination()["trip_date"])
 
     def test_long_pickup_lists_split_into_links_a_phone_accepts(self) -> None:
         people = [{"location": {"latitude": 44 + n / 100, "longitude": 11.0}, "pickup_mode": "home"} for n in range(9)]

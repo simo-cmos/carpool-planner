@@ -26,6 +26,12 @@
                         <span class="muted">{{ invite.destination_address_text or (invite.destination_latitude ~ ', ' ~ invite.destination_longitude) }}</span>
                     </article>
                     <div class="guest-invite-meta-grid">
+                        {% if invite.trip_date %}
+                        <article class="guest-mini-stat">
+                            <span>{{ t("Date") }}</span>
+                            <strong>{{ day(invite.trip_date) }}</strong>
+                        </article>
+                        {% endif %}
                         {% if invite.target_arrival_time %}
                         <article class="guest-mini-stat">
                             <span>{{ t("Target arrival") }}</span>

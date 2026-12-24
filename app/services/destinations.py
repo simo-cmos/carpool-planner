@@ -6,7 +6,7 @@ from typing import Any
 
 from core.logging_config import LOG_INFO
 from app.database import execute, fetch_all, fetch_one
-from app.services.common import save_destination
+from app.services.common import get_destination, save_destination
 
 
 def save_destination_favorite(
@@ -78,6 +78,7 @@ def apply_saved_destination(destination_id: int) -> None:
         latitude=row["latitude"],
         longitude=row["longitude"],
         target_arrival_time=row["target_arrival_time"],
+        trip_date=(get_destination() or {}).get("trip_date"),
     )
 
 

@@ -54,8 +54,8 @@ from app.hosting import (
     user_agent,
 )
 from app.services.notifier import get_notifier_settings, queue_notification_event
-from app.time_utils import normalize_time_text
-from app.i18n import SUPPORTED_LANGUAGES, normalize_language, translate
+from app.time_utils import normalize_date_text, normalize_time_text
+from app.i18n import SUPPORTED_LANGUAGES, format_day, normalize_language, translate
 from app.services import (
     SOLVER_CATALOG,
     TRIP_PRESETS,
@@ -164,7 +164,7 @@ FLASH_MESSAGES = {
     "workspace-imported": "Trip file opened. Your previous trip was saved first.",
 }
 LANGUAGE_COOKIE_NAME = "dmproject_lang"
-STATIC_ASSET_VERSION = "20261224-ux4"
+STATIC_ASSET_VERSION = "20261224-ux5"
 FOOD_STOP_VOTE_OPTIONS = {
     "mcdonalds": "🍟 McDonald's",
     "burger_king": "🍔 Burger King",
@@ -609,6 +609,7 @@ def _base_template_context(request: Request) -> dict[str, object]:
         "hosted": {"hours": trip_ttl_label(), "contact_url": os.environ.get("DMPROJECT_CONTACT_URL", "")} if is_hosted() else None,
         "is_authenticated": _is_authenticated(request),
         "t": lambda key, **kwargs: translate(current_language, key, **kwargs),
+        "day": partial(format_day, current_language),
     }
 
 
@@ -747,7 +748,7 @@ def build_context(request: Request, **extra: object) -> dict[str, object]:
         invite = invite | {
             "public_link": public_link,
             "whatsapp_url": (
-                f"https://wa.me/?text={quote(_build_invite_message(invite, public_link))}" if guest_public_base_url else ""
+                f"https://wa.me/?text={quote(_build_invite_message(invite, public_link, _get_request_language(request)))}" if guest_public_base_url else ""
             ),
             "is_active_dataset": is_active_dataset,
             "has_new_responses": is_active_dataset and invite.get("response_count", 0) != synced_response_count,
@@ -933,6 +934,8 @@ def _build_share_summary(chosen_trip: dict[str, object], optimization: dict[str,
     t = partial(translate, language)
     participants = optimization["participants"]
     lines = [t("Carpool to {place}", place=destination["name"]) if destination else t("Carpool plan")]
+    if destination and destination.get("trip_date"):
+        lines.append(t("Date: {day}", day=format_day(language, destination["trip_date"])))
     if destination and destination.get("target_arrival_time"):
         lines.append(t("Arrival: {time}", time=destination["target_arrival_time"]))
     for assignment in chosen_trip["assignments"]:
@@ -1298,10 +1301,10 @@ def parse_optional_time(raw_value: str) -> str | None:
     return normalize_time_text(raw_value)
 
 
-def _build_invite_message(invite: dict[str, object], public_link: str) -> str:
+def _build_invite_message(invite: dict[str, object], public_link: str, language: str) -> str:
     """Text a guest receives with the link, so the chat shows what it is about."""
-    arrival = f", {invite['target_arrival_time']}" if invite.get("target_arrival_time") else ""
-    return f"{invite['trip_name']}: {invite['destination_name']}{arrival}\n{public_link}"
+    details = [invite["destination_name"], format_day(language, invite.get("trip_date")), invite.get("target_arrival_time")]
+    return f"{invite['trip_name']}: {', '.join(str(detail) for detail in details if detail)}\n{public_link}"
 
 
 def _guest_base_url(request: Request) -> str:
@@ -1574,12 +1577,14 @@ def update_destination(
     latitude: str = Form(""),
     longitude: str = Form(""),
     target_arrival_time: str = Form(""),
+    trip_date: str = Form(""),
 ):
     """Store the current destination."""
     LOG_INFO(f"set destination — name={name!r}, address={address_text!r}")
     field_errors: dict[str, str] = {}
     try:
         target_arrival_value = parse_optional_time(target_arrival_time)
+        trip_date_value = normalize_date_text(trip_date)
         resolved_location = resolve_location_input(
             name=name,
             address_text=address_text,
@@ -1603,6 +1608,7 @@ def update_destination(
         longitude=resolved_location["longitude"],
         address_text=resolved_location["address_text"],
         target_arrival_time=target_arrival_value,
+        trip_date=trip_date_value,
     )
     mark_current_dataset_context_customized()
     return _redirect_to_page(request, page="plan", flash="destination-saved", scroll="destination-panel")
@@ -1616,6 +1622,7 @@ def create_destination_favorite(
     latitude: str = Form(""),
     longitude: str = Form(""),
     target_arrival_time: str = Form(""),
+    trip_date: str = Form(""),
 ):
     """Save the current destination form values, or the active destination, as a favorite."""
     field_errors: dict[str, str] = {}
@@ -1625,6 +1632,7 @@ def create_destination_favorite(
     if has_form_values or destination is None:
         try:
             target_arrival_value = parse_optional_time(target_arrival_time)
+            trip_date_value = normalize_date_text(trip_date)
             resolved_location = resolve_location_input(
                 name=name,
                 address_text=address_text,
@@ -1647,6 +1655,7 @@ def create_destination_favorite(
             longitude=resolved_location["longitude"],
             address_text=resolved_location["address_text"],
             target_arrival_time=target_arrival_value,
+            trip_date=trip_date_value,
         )
         destination = resolved_location | {"target_arrival_time": target_arrival_value}
 

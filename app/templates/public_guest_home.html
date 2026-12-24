@@ -26,6 +26,7 @@
                 <article class="mini-card">
                     <strong>{{ invite.trip_name }}</strong>
                     <span class="muted">{{ invite.destination_name }}</span>
+                    {% if invite.trip_date %}<span class="muted">{{ day(invite.trip_date) }}</span>{% endif %}
                     {% if invite.target_arrival_time %}<span class="muted">{{ t("Target arrival") }}: {{ invite.target_arrival_time }}</span>{% endif %}
                     {% if invite.deadline_at %}<span class="muted">{{ t("Reply deadline") }}: {{ invite.deadline_at }}</span>{% endif %}
                     <div class="inline-actions">

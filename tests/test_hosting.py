@@ -56,6 +56,7 @@ class FakeStore(BaseHTTPRequestHandler):
 
 class HostedModeTests(unittest.TestCase):
     def setUp(self) -> None:
+        database.init_db()  # the database file of an earlier run may miss new columns
         environment = patch.dict(os.environ, {"DMPROJECT_HOSTED": "1", "DMPROJECT_PUBLIC_URL": "https://carpool.example"})
         environment.start()
         self.addCleanup(environment.stop)

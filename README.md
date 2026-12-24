@@ -20,6 +20,7 @@ project, older name.
 - 🧠 Find the best plan — drivers, passengers and pickup order chosen together, proven best for
   groups up to about 24 people, with other solvers under Settings → Advanced optimizer
 - 🔗 Invite guests by link: they add their own pickup point and time window, no account needed
+- 📅 Add a date if you like: opening hours are then checked for that day
 - 🍔 Find pizza, kebab, piadina, burgers, coffee and motorway service areas along the route, with their opening hours
 - 🗳️ Let guests vote on what to eat, then add the place that costs all cars the least extra time; departures move earlier, the arrival stays
 - 🎫 Show each guest their own ride: who drives, when and where. Until then guests see only their own reply

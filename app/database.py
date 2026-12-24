@@ -256,6 +256,7 @@ def init_db() -> None:
             _ensure_column(connection, "trip_responses", "vehicle_type", "TEXT NOT NULL DEFAULT 'car'")
             _ensure_column(connection, "saved_destinations", "target_arrival_time", "TEXT")
             _ensure_column(connection, "trip_history", "preset_name", "TEXT")
+            _ensure_column(connection, "trip_invites", "trip_date", "TEXT")
             connection.execute(
                 """
             DELETE FROM saved_destinations

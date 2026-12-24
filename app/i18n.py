@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 
@@ -798,6 +799,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "🍔 Other burgers": "🍔 Altri hamburger",
         "☕ Coffee": "☕ Caffè",
         "⛽ Motorway service area": "⛽ Area di servizio",
+        "Date: {day}": "Data: {day}",
+        "Date (optional)": "Data (facoltativa)",
+        "Use a valid date, or leave it empty.": "Usa una data valida o lascia il campo vuoto.",
+        "Add the date to check your day": "Aggiungi la data per controllare il tuo giorno",
+        "Closed at that time on {day}": "Chiuso a quell'ora {day}",
+        "Closed at that time": "Chiuso a quell'ora",
     },
     "fr": {
         "Language": "Langue",
@@ -1584,6 +1591,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "🍔 Other burgers": "🍔 Autres burgers",
         "☕ Coffee": "☕ Café",
         "⛽ Motorway service area": "⛽ Aire d'autoroute",
+        "Date: {day}": "Date : {day}",
+        "Date (optional)": "Date (facultative)",
+        "Use a valid date, or leave it empty.": "Indiquez une date valide ou laissez le champ vide.",
+        "Add the date to check your day": "Ajoutez la date pour vérifier votre jour",
+        "Closed at that time on {day}": "Fermé à cette heure le {day}",
+        "Closed at that time": "Fermé à cette heure",
     },
     "es": {
         "Language": "Idioma",
@@ -2370,6 +2383,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "🍔 Other burgers": "🍔 Otras hamburguesas",
         "☕ Coffee": "☕ Café",
         "⛽ Motorway service area": "⛽ Área de servicio",
+        "Date: {day}": "Fecha: {day}",
+        "Date (optional)": "Fecha (opcional)",
+        "Use a valid date, or leave it empty.": "Usa una fecha válida o deja el campo vacío.",
+        "Add the date to check your day": "Añade la fecha para comprobar tu día",
+        "Closed at that time on {day}": "Cerrado a esa hora el {day}",
+        "Closed at that time": "Cerrado a esa hora",
     },
 }
 
@@ -2380,6 +2399,29 @@ def normalize_language(language: str | None) -> str:
         return "en"
     cleaned = str(language).strip().lower()
     return cleaned if cleaned in SUPPORTED_LANGUAGES else "en"
+
+
+_WEEKDAYS = {
+    "en": "Mon Tue Wed Thu Fri Sat Sun",
+    "it": "lun mar mer gio ven sab dom",
+    "fr": "lun. mar. mer. jeu. ven. sam. dim.",
+    "es": "lun mar mié jue vie sáb dom",
+}
+_MONTHS = {
+    "en": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec",
+    "it": "gen feb mar apr mag giu lug ago set ott nov dic",
+    "fr": "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.",
+    "es": "ene feb mar abr may jun jul ago sept oct nov dic",
+}
+
+
+def format_day(language: str | None, date_text: str | None) -> str:
+    """Write a stored YYYY-MM-DD date as "Fri 8 Jan" in the page language, or nothing without one."""
+    if not date_text:
+        return ""
+    normalized = normalize_language(language)
+    day = date.fromisoformat(date_text)
+    return f"{_WEEKDAYS[normalized].split()[day.weekday()]} {day.day} {_MONTHS[normalized].split()[day.month - 1]}"
 
 
 def translate(language: str | None, key: str, **kwargs: Any) -> str:

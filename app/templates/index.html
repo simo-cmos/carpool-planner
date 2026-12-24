@@ -83,7 +83,7 @@
             {% if destination %}
             <div class="sign-body">
                 <h1>{{ destination.name }}</h1>
-                <p>{% if current_dataset %}{{ current_dataset.dataset_name }}{% else %}{{ t("Current trip") }}{% endif %}{% if destination.target_arrival_time %} · {{ t("arrive") }} {{ destination.target_arrival_time }}{% endif %}</p>
+                <p>{% if current_dataset %}{{ current_dataset.dataset_name }}{% else %}{{ t("Current trip") }}{% endif %}{% if destination.trip_date %} · {{ day(destination.trip_date) }}{% endif %}{% if destination.target_arrival_time %} · {{ t("arrive") }} {{ destination.target_arrival_time }}{% endif %}</p>
             </div>
             <span class="sign-arrow" aria-hidden="true">➚</span>
             {% else %}
@@ -346,7 +346,7 @@
                                                     <article class="mini-card compact-list-card">
                                                         <strong>{{ invite.trip_name }}</strong>
                                                         <span class="muted">{{ invite.response_count }} {{ t("responses") }}{% if invite.imported_count %} · {{ invite.imported_count }} {{ t("imported") }}{% endif %}</span>
-                                                        <span class="muted">{{ invite.destination_name }}{% if invite.target_arrival_time %} · {{ t("arrival") }} {{ invite.target_arrival_time }}{% endif %}</span>
+                                                        <span class="muted">{{ invite.destination_name }}{% if invite.trip_date %} · {{ day(invite.trip_date) }}{% endif %}{% if invite.target_arrival_time %} · {{ t("arrival") }} {{ invite.target_arrival_time }}{% endif %}</span>
                                                         {% if invite.is_active_dataset %}
                                                         <span class="muted">
                                                             {{ t("Current trip") }}
@@ -428,6 +428,7 @@
                                         <label><span>{{ t("Name") }}</span><input id="destination-name" name="name" value="{{ destination.name if destination else '' }}"></label>
                                         <label class="autocomplete-field"><span>{{ t("Address") }}</span><span class="search-field"><input id="destination-address" name="address_text" value="{{ destination.address_text if destination and destination.address_text else '' }}" autocomplete="off"><button type="button" class="secondary" data-search-for="destination-address">{{ t("Search") }}</button></span><div id="destination-address-results" class="search-results form-search-results"></div></label>
                                         <label><span>{{ t("Target arrival") }}</span><input name="target_arrival_time" type="time" value="{{ destination.target_arrival_time if destination and destination.target_arrival_time else '' }}"><small class="muted">{{ t("Optional soft goal for fully flexible participants.") }}</small></label>
+                                        <label><span>{{ t("Date (optional)") }}</span><input name="trip_date" type="date" value="{{ (destination.trip_date or '') if destination else '' }}"></label>
                                         <details class="advanced-fields">
                                             <summary>{{ t("Exact coordinates (advanced)") }}</summary>
                                             <div class="advanced-grid">
@@ -686,7 +687,7 @@
                                 <strong>🍴 {{ t("Food stop") }}: {{ trip.food_stop.name }}</strong>
                                 <p class="muted">{{ t("{minutes} minutes there, and up to {extra} minutes of detour. Everyone still arrives on time.", minutes=trip.food_stop.minutes, extra='%.0f'|format(trip.food_stop.extra_min)) }}</p>
                                 {% if trip.food_stop.too_early %}<p><span class="badge badge-warning">{{ t("Earlier than they asked for") }}: {{ trip.food_stop.too_early|join(', ') }}</span></p>{% endif %}
-                                <p class="muted">{% if trip.food_stop.open == 'unknown' %}{{ t("Opening hours unknown, so check before you go.") }}{% elif trip.food_stop.open == 'some_days' %}<span class="badge badge-warning">{{ t("Closed at that time on some days") }}</span> {{ trip.food_stop.opening_hours }}{% else %}{{ t("Opening hours") }}: {{ trip.food_stop.opening_hours }}{% endif %}</p>
+                                <p class="muted">{% if trip.food_stop.open == 'unknown' %}{{ t("Opening hours unknown, so check before you go.") }}{% elif trip.food_stop.open == 'some_days' %}<span class="badge badge-warning">{{ t("Closed at that time on some days") }}</span> {{ trip.food_stop.opening_hours }}. <a href="/plan?tab=places&scroll=destination-panel">{{ t("Add the date to check your day") }}</a>{% elif trip.food_stop.open == 'closed' %}<span class="badge badge-warning">{{ t("Closed at that time on {day}", day=day(destination.trip_date)) if destination and destination.trip_date else t("Closed at that time") }}</span> {{ trip.food_stop.opening_hours }}{% else %}{{ t("Opening hours") }}: {{ trip.food_stop.opening_hours }}{% endif %}</p>
                                 {% if trip.food_stop.others %}
                                 <form method="post" action="/food-stop/switch" class="food-stop-others">
                                     <span>{{ t("Or stop at") }}</span>
@@ -891,7 +892,7 @@
                             <form method="post" action="/history/save" class="stack-form">
                                 <label><span>{{ t("Preset") }}</span><select name="preset_name" id="preset-name"><option value="">{{ t("Custom") }}</option>{% for preset in trip_presets %}<option value="{{ preset.name }}">{{ preset.name }}</option>{% endfor %}</select></label>
                                 <label><span>{{ t("Trip Name") }}</span><input name="trip_name" placeholder="{{ t('Friday dinner') }}"></label>
-                                <label><span>{{ t("Date") }}</span><input name="trip_date" type="date"></label>
+                                <label><span>{{ t("Date") }}</span><input name="trip_date" type="date" value="{{ (destination.trip_date or '') if destination else '' }}"></label>
                                 <label><span>{{ t("Notes") }}</span><textarea name="notes" rows="3" placeholder="{{ t('Optional notes') }}"></textarea></label>
                                 <button type="submit">{{ t("Save this trip") }}</button>
                             </form>
@@ -1000,7 +1001,7 @@
                             <article class="mini-card letter">
                                 <span class="stamp"><svg class="pic"><use href="#pic-stamp"/></svg></span>
                                 <strong>{{ invite.trip_name }}</strong>
-                                <span class="muted">{{ invite.destination_name }}{% if invite.target_arrival_time %} - {{ t("arrival") }} {{ invite.target_arrival_time }}{% endif %}</span>
+                                <span class="muted">{{ invite.destination_name }}{% if invite.trip_date %} - {{ day(invite.trip_date) }}{% endif %}{% if invite.target_arrival_time %} - {{ t("arrival") }} {{ invite.target_arrival_time }}{% endif %}</span>
                                 <span class="muted">{{ invite.response_count }} {{ t("responses") }}{% if invite.imported_count %} - {{ invite.imported_count }} {{ t("imported") }}{% endif %}</span>
                                 <span class="muted invite-link">{{ invite.public_link }}</span>
                                 <div class="inline-actions">

@@ -29,9 +29,9 @@ def create_trip_invite(*, trip_name: str, deadline_at: str | None = None, notes:
         """
         INSERT INTO trip_invites(
             token, trip_name, destination_name, destination_address_text, destination_latitude,
-            destination_longitude, target_arrival_time, deadline_at, notes, status
+            destination_longitude, target_arrival_time, trip_date, deadline_at, notes, status
         )
-        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
         """,
         (
             token,
@@ -41,6 +41,7 @@ def create_trip_invite(*, trip_name: str, deadline_at: str | None = None, notes:
             destination.get("latitude"),
             destination.get("longitude"),
             destination.get("target_arrival_time"),
+            destination.get("trip_date"),
             deadline_at,
             notes,
         ),
@@ -54,7 +55,7 @@ def list_trip_invites() -> list[dict[str, Any]]:
     rows = fetch_all(
         """
         SELECT i.id, i.token, i.trip_name, i.destination_name, i.destination_address_text,
-               i.target_arrival_time, i.deadline_at, i.notes, i.status, i.created_at,
+               i.target_arrival_time, i.trip_date, i.deadline_at, i.notes, i.status, i.created_at,
                COUNT(r.id) AS response_count,
                SUM(CASE WHEN r.status = 'imported' THEN 1 ELSE 0 END) AS imported_count,
                MAX(r.updated_at) AS last_response_at
@@ -72,7 +73,7 @@ def get_trip_invite(invite_id: int) -> dict[str, Any] | None:
     row = fetch_one(
         """
         SELECT id, token, trip_name, destination_name, destination_address_text,
-               destination_latitude, destination_longitude, target_arrival_time,
+               destination_latitude, destination_longitude, target_arrival_time, trip_date,
                deadline_at, notes, status, created_at
         FROM trip_invites
         WHERE id = ?
@@ -87,7 +88,7 @@ def get_trip_invite_by_token(token: str) -> dict[str, Any] | None:
     row = fetch_one(
         """
         SELECT id, token, trip_name, destination_name, destination_address_text,
-               destination_latitude, destination_longitude, target_arrival_time,
+               destination_latitude, destination_longitude, target_arrival_time, trip_date,
                deadline_at, notes, status, created_at
         FROM trip_invites
         WHERE token = ?
@@ -357,6 +358,7 @@ def load_invite_session_into_workspace(invite_id: int) -> dict[str, Any]:
                 "latitude": float(invite["destination_latitude"]),
                 "longitude": float(invite["destination_longitude"]),
                 "target_arrival_time": invite.get("target_arrival_time"),
+                "trip_date": invite.get("trip_date"),
             },
             "pickup_order_rules": [],
             "ride_together_rules": [],

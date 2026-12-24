@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from datetime import date, timedelta
 from dataclasses import asdict
 from typing import Any
 
@@ -133,8 +134,9 @@ def save_destination(
     longitude: float,
     address_text: str | None = None,
     target_arrival_time: str | None = None,
+    trip_date: str | None = None,
 ) -> None:
-    """Store the current destination."""
+    """Store the current destination, with the day of the trip when it is known."""
     LOG_INFO(f"destination saved — {name} ({latitude:.4f}, {longitude:.4f})")
     set_setting(
         "destination",
@@ -144,6 +146,7 @@ def save_destination(
             "longitude": longitude,
             "address_text": address_text,
             "target_arrival_time": target_arrival_time,
+            "trip_date": trip_date,
         },
     )
 
@@ -410,11 +413,14 @@ def current_workspace_snapshot() -> dict[str, Any]:
 
 
 def current_workspace_key() -> str:
-    """Return a stable hash for the current live workspace and planner settings."""
+    """Return a stable hash of everything the plan depends on. The date is not: any day has the same plan."""
+    workspace = current_workspace_snapshot()
+    if workspace["destination"]:
+        workspace["destination"].pop("trip_date", None)
     payload = json.dumps(
         {
             "cache_version": OPTIMIZATION_CACHE_VERSION,
-            "workspace": current_workspace_snapshot(),
+            "workspace": workspace,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -488,12 +494,17 @@ def load_workspace_snapshot(snapshot: dict[str, Any]) -> dict[int, int]:
             new_ids[int(participant["id"])] = new_id
     destination = snapshot.get("destination")
     if destination:
+        # A past trip is loaded to plan the next one, so its old date would only be in the way.
+        # A day of slack, because the server's clock may be behind the organizer's.
+        trip_date = destination.get("trip_date")
+        still_ahead = bool(trip_date) and trip_date >= (date.today() - timedelta(days=1)).isoformat()
         save_destination(
             name=destination["name"],
             latitude=destination["latitude"],
             longitude=destination["longitude"],
             address_text=destination.get("address_text"),
             target_arrival_time=destination.get("target_arrival_time"),
+            trip_date=trip_date if still_ahead else None,
         )
     else:
         clear_destination()
