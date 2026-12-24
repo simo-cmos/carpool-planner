@@ -20,7 +20,7 @@ project, older name.
 - 🧠 Optimize routes — local search by default, with simulated annealing, ant colony and
   exhaustive search under Settings → Advanced optimizer
 - 🔗 Invite guests by link: they add their own pickup point and time window, no account needed
-- 🍔 Find food stops along the route, with the detour each one costs
+- 🍔 Find pizza, kebab, piadina, burgers, coffee and motorway service areas along the route, with their opening hours
 - 🗳️ Let guests vote on what to eat, then add the place that costs all cars the least extra time; departures move earlier, the arrival stays
 - 🎫 Show each guest their own ride: who drives, when and where. Until then guests see only their own reply
 - 🌱 See the impact: cars, km, EUR and CO₂ saved against everyone driving alone

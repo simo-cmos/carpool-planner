@@ -25,8 +25,8 @@ from app.time_utils import time_text_to_minutes
 DESTINATION = {"name": "Harbour Hall", "latitude": "44.60", "longitude": "11.00", "target_arrival_time": "20:00"}
 
 
-def _place(name: str, latitude: float, longitude: float) -> dict[str, object]:
-    return {"name": name, "kind": "pizza", "latitude": latitude, "longitude": longitude}
+def _place(name: str, latitude: float, longitude: float, hours: str | None = "24/7") -> dict[str, object]:
+    return {"name": name, "kind": "pizza", "latitude": latitude, "longitude": longitude, "opening_hours": hours}
 
 
 def _straight_line(stops):
@@ -101,7 +101,7 @@ class RidesTests(unittest.TestCase):
 
     def _add_stop(self, places=None, minutes: int = 30):
         places = [_place("Near Pizza", 44.65, 11.00)] if places is None else places
-        with patch("app.services.rides.find_food_along_route", return_value=places):
+        with patch("app.services.rides.find_food_along_routes", return_value=places):
             return self.client.post("/food-stop", data={"kind": "pizza", "minutes": str(minutes)})
 
     # --- What guests see ---
@@ -225,6 +225,39 @@ class RidesTests(unittest.TestCase):
         self._add_stop([_place("Far Pizza", 44.65, 11.20), _place("Road Pizza", 44.66, 11.001), _place("Side Pizza", 44.65, 11.04)])
         self.assertEqual(current_plan()["best_result"]["food_stop"]["name"], "Road Pizza")
 
+    def test_closed_places_are_skipped_and_doubtful_ones_say_so(self) -> None:
+        self._guest_trip()  # arrives 20:00, so the stop is around 19:15
+        self._import_and_plan()
+        closed = _place("Lunch only", 44.65, 11.0, "Mo-Su 12:00-15:00")
+        self._add_stop([closed, _place("Evening Pizza", 44.65, 11.01, "Mo-Su 18:00-23:00")])
+        self.assertEqual(current_plan()["best_result"]["food_stop"]["name"], "Evening Pizza")
+        self.assertEqual(self._add_stop([closed]).status_code, 400)
+        self._add_stop([_place("No Monday", 44.65, 11.0, "Tu-Su 18:00-23:00")])
+        self.assertIn("Closed at that time on some days", self.client.get("/plan?tab=results").text)
+        self._add_stop([_place("Mystery", 44.65, 11.0, None)])
+        self.assertIn("Opening hours unknown", self.client.get("/plan?tab=results").text)
+
+    def test_a_place_that_is_surely_open_wins_a_close_call(self) -> None:
+        self._guest_trip()
+        self._import_and_plan()
+        self._add_stop([_place("Mystery", 44.65, 11.0, None), _place("Sure", 44.65, 11.005)])
+        self.assertEqual(current_plan()["best_result"]["food_stop"]["name"], "Sure")
+
+    def test_organizer_can_switch_to_another_place_and_back(self) -> None:
+        self._guest_trip()
+        self._import_and_plan()
+        self._add_stop([_place("First", 44.65, 11.0), _place("Second", 44.65, 11.05), _place("Third", 44.65, 11.08)])
+        before = current_plan()["best_result"]
+        self.assertEqual([other["name"] for other in before["food_stop"]["others"]], ["Second", "Third"])
+        page = self.client.post("/food-stop/switch", data={"position": "0"}).text
+        self.assertIn("Food stop: Second", page)
+        after = current_plan()["best_result"]
+        self.assertGreater(after["total_distance_km"], before["total_distance_km"])
+        self.assertEqual([other["name"] for other in after["food_stop"]["others"]], ["First", "Third"])
+        self.client.post("/food-stop/switch", data={"position": "0"})
+        self.assertEqual(current_plan()["best_result"], before)
+        self.assertEqual(self.client.post("/food-stop/switch", data={"position": "9"}).status_code, 400)
+
     def test_place_far_from_the_destination_is_not_offered(self) -> None:
         self._guest_trip()
         self._import_and_plan()
@@ -274,7 +307,7 @@ class RidesTests(unittest.TestCase):
     def test_food_service_outage_is_explained(self) -> None:
         self._guest_trip()
         self._import_and_plan()
-        with patch("app.services.rides.find_food_along_route", side_effect=FoodLookupUnavailable("down")):
+        with patch("app.services.rides.find_food_along_routes", side_effect=FoodLookupUnavailable("down")):
             response = self.client.post("/food-stop", data={"kind": "pizza", "minutes": "30"})
         self.assertEqual(response.status_code, 400)
         self.assertIn("Food stops are unavailable right now.", response.text)
