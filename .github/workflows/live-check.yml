@@ -29,16 +29,3 @@ jobs:
         with:
           name: screenshots
           path: screenshots
-      # Temporary: the README images are copied out of the log, then this step goes away.
-      - run: |
-          pip install pillow
-          python - <<'PY'
-          import base64, pathlib
-          from PIL import Image
-          for path in sorted(pathlib.Path("screenshots").glob("*.png")):
-              Image.open(path).convert("RGB").quantize(256, dither=Image.Dither.NONE).save(path, optimize=True)
-              data = base64.b64encode(path.read_bytes()).decode()
-              print("FILE", path.name)
-              for start in range(0, len(data), 4000):
-                  print("DATA", data[start:start + 4000])
-          PY
