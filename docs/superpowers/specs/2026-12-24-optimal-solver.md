@@ -69,5 +69,6 @@ Not measured on real roads or on the hosted server.
 - The Detour-Aware driver set tried every driver combination, 12,870 for 16 drivers, and took most
   of the remaining time. It now combines only the best-scoring drivers when there are too many.
 - Meetups are chosen inside the same search, for every flexible passenger instead of the first
-  four. When none is worth it, one plan that spares the cars the most is still offered.
+  four. When none is worth it on the shared scale, the plan that spares the cars the most is still
+  offered. A meetup that spares no driving at all is no longer offered.
 - Settings saved while local search was the default move to the new default once.

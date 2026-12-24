@@ -25,6 +25,7 @@ from app.services import build_domain_state, clear_all_data, get_app_settings, g
 from app.services.planner import common_cost_rank_key
 from app.services.settings import DEFAULT_APP_SETTINGS
 from app.time_utils import time_text_to_minutes
+from core.utils import haversine_distance
 from core.apca import APCAAlgorithm
 from core.driver_selection import DriverSelector
 from core.models import Car, DriverSet, Location, Participant, RouteAssignment, TripResult
@@ -503,7 +504,8 @@ class WebAppTests(unittest.TestCase):
         self.assertIn('buildRasterIcon("/static/icon-destination-flag-pixel.png"', response.text)
         self.assertIn('buildIcon("passenger-pin", "•")', response.text)
 
-    def test_optimization_can_add_meetup_pooling_variant(self) -> None:
+    def _meetup_results(self, spot_extra_km: float) -> list:
+        """Plan with two riders near a Park & Ride, on straight roads plus *spot_extra_km* to reach it."""
         self.client.post(
             "/meetup-spots",
             data={
@@ -550,11 +552,28 @@ class WebAppTests(unittest.TestCase):
             },
         )
 
-        optimization = run_optimization()
+        def roads(places):
+            km = [
+                [
+                    0.0 if start is end else haversine_distance(start, end)
+                    + spot_extra_km * ("Park & Ride Nord" in (start.name, end.name))
+                    for end in places
+                ]
+                for start in places
+            ]
+            return {"distance_km": km, "duration_min": [[value / 42 * 60 for value in row] for row in km]}
 
-        meetup_results = [result for result in optimization["trip_results"] if getattr(result, "plan_variant", "direct") == "meetup"]
+        with patch("app.services.planner.build_route_matrix", side_effect=roads):
+            optimization = run_optimization()
+        return [result for result in optimization["trip_results"] if result.plan_variant == "meetup"]
+
+    def test_optimization_can_add_meetup_pooling_variant(self) -> None:
+        meetup_results = self._meetup_results(spot_extra_km=0.0)
         self.assertTrue(meetup_results)
         self.assertTrue(meetup_results[0].meetup_instructions)
+
+    def test_meetup_that_spares_no_driving_is_not_offered(self) -> None:
+        self.assertEqual(self._meetup_results(spot_extra_km=5.0), [])
 
     def test_public_invite_visit_queues_notification(self) -> None:
         self.client.post(
