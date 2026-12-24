@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from math import inf
 from typing import Any
 from urllib.parse import urlencode
@@ -131,6 +131,19 @@ def _roads_near_the_end(last_stops: list[Location], destination: Location) -> li
     return roads
 
 
+def _open_during_visit(opening_hours: str | None, start_min: float, end_min: float) -> str:
+    """'open', 'closed' or 'unknown' on the day of the trip; without a date it can also be 'some_days'."""
+    days = days_open(opening_hours, start_min, end_min)
+    if days is None:
+        return "unknown"
+    trip_date = (get_destination() or {}).get("trip_date")
+    if trip_date:
+        # The date is the day of arrival; a visit before midnight can be on the day before.
+        visit_day = date.fromisoformat(trip_date) + timedelta(days=int(start_min // 1440))
+        return "open" if visit_day.weekday() in days else "closed"
+    return "open" if len(days) == 7 else "some_days" if days else "closed"
+
+
 def choose_food_stop(kind: str, minutes: int) -> dict[str, Any]:
     """Pick the place of this kind that costs all cars together the least extra time.
 
@@ -147,19 +160,12 @@ def choose_food_stop(kind: str, minutes: int) -> dict[str, Any]:
     arrivals = [time_text_to_minutes(car.get("destination_arrival_time")) for car in trip["assignments"]]
     arrival = min((value for value in arrivals if value is not None), default=None)
 
-    def opening_state(place: dict[str, Any]) -> str:
-        """'open', 'some_days', 'closed' or 'unknown' during the visit, since a trip has no date."""
-        if arrival is None:
-            return "unknown"
-        leave = arrival - haversine_distance(_location(place), destination) / ESTIMATED_AVERAGE_SPEED_KMH * 60
-        days = days_open(place.get("opening_hours"), leave - minutes, leave)
-        if days is None:
-            return "unknown"
-        return "open" if len(days) == 7 else "some_days" if days else "closed"
-
     candidates = []
     for place in find_food_along_routes(_roads_near_the_end(last_stops, destination), kind):
-        state = opening_state(place)
+        state = "unknown"
+        if arrival is not None:
+            leave = arrival - haversine_distance(_location(place), destination) / ESTIMATED_AVERAGE_SPEED_KMH * 60
+            state = _open_during_visit(place.get("opening_hours"), leave - minutes, leave)
         if state != "closed" and haversine_distance(_location(place), destination) <= FOOD_SEARCH_KM:
             candidates.append(place | {"open": state})
 
@@ -189,7 +195,7 @@ def choose_food_stop(kind: str, minutes: int) -> dict[str, Any]:
         total = sum(car["extra_min"] for car in cars)
         if total < inf:
             doubt = 0 if place["open"] == "open" else UNSURE_IF_OPEN_MINUTES
-            fields = {key: place.get(key) for key in ("name", "latitude", "longitude", "opening_hours", "open")}
+            fields = {key: place.get(key) for key in ("name", "latitude", "longitude", "opening_hours")}
             options.append((total + doubt, len(options), fields | {"cars": cars}))
     if not options:
         raise ValueError("No place of this kind near the end of the route. Try another one.")
@@ -238,6 +244,7 @@ def _earlier_stop(stop: str, minutes: float) -> str:
 def _add_stop_to_trip(trip: dict[str, Any], choice: dict[str, Any], participants: list[dict[str, Any]]) -> None:
     """Keep the arrival time and leave earlier by the detour plus the time spent eating."""
     too_early = []
+    visits = []
     for assignment, car in zip(trip["assignments"], choice["cars"]):
         shift = car["extra_min"] + choice["minutes"]
         old_km = assignment["route_distance_km"]
@@ -255,6 +262,8 @@ def _add_stop_to_trip(trip: dict[str, Any], choice: dict[str, Any], participants
         arrival = time_text_to_minutes(assignment.get("destination_arrival_time"))
         car_time = arrival - car["to_destination_min"] - choice["minutes"] if arrival is not None else None
         assignment["food_stop_time"] = format_minutes_as_time(car_time)
+        if car_time is not None:
+            visits.append(car_time)
 
         starts = [assignment["outbound_departure_time"], *(_split_stop(stop)[0] for stop in assignment["pickup_schedule"])]
         for index, start in zip([assignment["driver_index"], *assignment["passenger_indices"]], starts):
@@ -266,7 +275,11 @@ def _add_stop_to_trip(trip: dict[str, Any], choice: dict[str, Any], participants
     trip["longest_ride_min"] = max(rides, default=0.0)
     trip["food_stop"] = {key: choice[key] for key in ("kind", "minutes", "name", "latitude", "longitude")} | {
         "opening_hours": choice.get("opening_hours"),
-        "open": choice.get("open", "unknown"),
+        "open": (
+            _open_during_visit(choice.get("opening_hours"), min(visits), max(visits) + choice["minutes"])
+            if visits
+            else "unknown"
+        ),
         "others": [
             {"name": other["name"], "extra_min": max((car["extra_min"] for car in other["cars"]), default=0.0)}
             for other in choice.get("others") or []
@@ -371,6 +384,7 @@ def _build_guest_plan() -> dict[str, Any] | None:
         )
     return {
         "destination": destination.get("name"),
+        "trip_date": destination.get("trip_date"),
         "destination_address": destination.get("address_text"),
         "food_stop": {"name": trip["food_stop"]["name"]} if trip.get("food_stop") else None,
         "cars": cars,
@@ -411,7 +425,7 @@ def ride_for_response(response: dict[str, Any]) -> dict[str, Any] | None:
     people_now = {row["id"] for row in list_participants()}
     if not any(car["driver_id"] in people_now for car in plan["cars"]):
         return None  # another trip was loaded since
-    base = {key: plan[key] for key in ("destination", "destination_address", "food_stop")}
+    base = {key: plan[key] for key in ("destination", "destination_address", "trip_date", "food_stop")}
     person_id = response.get("imported_participant_id")
     for car in plan["cars"]:
         details = base | {key: car[key] for key in ("driver", "arrival", "return", "food_time", "cost_per_person_eur")}

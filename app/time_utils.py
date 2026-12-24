@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Mapping
 
 
@@ -18,6 +19,17 @@ def normalize_time_text(raw_value: str | None) -> str | None:
     if hour < 0 or hour > 23 or minute < 0 or minute > 59:
         raise ValueError("Time preferences must be between 00:00 and 23:59.")
     return f"{hour:02d}:{minute:02d}"
+
+
+def normalize_date_text(raw_value: str | None) -> str | None:
+    """Validate a YYYY-MM-DD date, returning None for an empty value."""
+    cleaned = (raw_value or "").strip()
+    if not cleaned:
+        return None
+    try:
+        return date.fromisoformat(cleaned).isoformat()
+    except ValueError as error:
+        raise ValueError("Use a valid date, or leave it empty.") from error
 
 
 def time_text_to_minutes(raw_value: str | None) -> int | None:

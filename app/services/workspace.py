@@ -56,7 +56,7 @@ def export_workspace_backup() -> str:
 
 _INVITE_COLUMNS = (
     "token", "trip_name", "destination_name", "destination_address_text", "destination_latitude",
-    "destination_longitude", "target_arrival_time", "deadline_at", "notes", "status", "created_at",
+    "destination_longitude", "target_arrival_time", "trip_date", "deadline_at", "notes", "status", "created_at",
 )
 _RESPONSE_COLUMNS = (
     "response_token", "status", "name", "address_text", "location_name", "latitude", "longitude",

@@ -7,6 +7,7 @@ import logging
 import re
 from collections import OrderedDict
 from math import cos, inf, radians
+from time import sleep
 from typing import Any
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -22,13 +23,16 @@ class FoodLookupUnavailable(RuntimeError):
     """Raised when every Overpass mirror fails, as opposed to a genuine empty result."""
 
 
-# Server and seconds to wait for it. They answer in two or three seconds or, when busy, hang
-# until they give up, so the first one gets little time before the next is asked.
-OVERPASS_SERVERS = (
-    ("https://overpass-api.de/api/interpreter", 6),
-    ("https://overpass.private.coffee/api/interpreter", 12),
-    ("https://overpass.kumi.systems/api/interpreter", 12),
+OVERPASS_URLS = (
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
 )
+# These free servers answer in two or three seconds. When busy they refuse at once or hang, and
+# often take the same question moments later. So: little time for each, and a second round.
+_ANSWER_SECONDS = 6
+_ROUNDS = 2
+_PAUSE_SECONDS = 2
 _FOOD_CACHE_LIMIT = 12
 _food_overlay_cache: "OrderedDict[str, list[dict[str, Any]]]" = OrderedDict()
 
@@ -64,24 +68,36 @@ _PLACES_PER_STRETCH = 4
 def find_food_along_routes(
     routes: list[list[list[float]]], mode: str, max_distance_km: float = 3.0
 ) -> list[dict[str, Any]]:
-    """Return places of one kind close to any of the routes, nearest first."""
+    """Return places of one kind close to any of the routes, nearest first.
+
+    One lookup covers every kind, so trying another kind on the same routes is instant.
+    """
     routes = [route for route in routes if len(route) >= 2]
     LOG_DEBUG(f"finding food — mode={mode}, max_distance={max_distance_km}km, routes={len(routes)}")
     if not routes or mode not in {*FOOD_KINDS, "all"}:
         return []
     lines = [_thin(route, _DISTANCE_POINTS) for route in routes]
-    cache_key = json.dumps([mode, round(max_distance_km, 2), lines])
-    cached = _food_overlay_cache.get(cache_key)
-    if cached is not None:
-        _food_overlay_cache.move_to_end(cache_key)
-        return cached
+    cache_key = json.dumps([round(max_distance_km, 2), lines])
+    found = _food_overlay_cache.get(cache_key)
+    if found is None:
+        found = _look_up_food(routes, lines, max_distance_km)
+        _food_overlay_cache[cache_key] = found
+        while len(_food_overlay_cache) > _FOOD_CACHE_LIMIT:
+            _food_overlay_cache.popitem(last=False)
+    _food_overlay_cache.move_to_end(cache_key)
+    return found if mode == "all" else [place for place in found if place["kind"] == mode]
 
+
+def _look_up_food(
+    routes: list[list[list[float]]], lines: list[list[list[float]]], max_distance_km: float
+) -> list[dict[str, Any]]:
+    """Fetch, classify and measure every known place near the routes."""
     points: dict[tuple[str, float, float], dict[str, Any]] = {}
-    for element in _ask_overpass(_build_query(routes, mode, max_distance_km)):
+    for element in _ask_overpass(_build_query(routes, max_distance_km)):
         tags = element.get("tags") or {}
         at = element.get("center") or element
         kind = _classify_food(tags)
-        if at.get("lat") is None or at.get("lon") is None or kind is None or mode not in {kind, "all"}:
+        if at.get("lat") is None or at.get("lon") is None or kind is None:
             continue
         latitude, longitude = float(at["lat"]), float(at["lon"])
         distance_km, route_index, position = min(
@@ -103,11 +119,7 @@ def find_food_along_routes(
                 "stretch": (route_index, int(position * _STRETCHES)),
             },
         )
-    found = sorted(points.values(), key=lambda point: (point["distance_to_route_km"], point["name"].lower()))
-    _food_overlay_cache[cache_key] = found
-    while len(_food_overlay_cache) > _FOOD_CACHE_LIMIT:
-        _food_overlay_cache.popitem(last=False)
-    return found
+    return sorted(points.values(), key=lambda point: (point["distance_to_route_km"], point["name"].lower()))
 
 
 def spread_along_route(places: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -128,35 +140,34 @@ def _thin(line: list[list[float]], limit: int) -> list[list[float]]:
     return [*line[:-1:step], line[-1]]
 
 
-def _build_query(routes: list[list[list[float]]], mode: str, max_distance_km: float) -> str:
-    """Ask only for the wanted kind, and only near the road instead of in a box around it."""
+def _build_query(routes: list[list[list[float]]], max_distance_km: float) -> str:
+    """Ask for every kind at once, and only near the road instead of in a box around it."""
     parts = []
-    words = "|".join(_KIND_WORDS.values()) if mode == "all" else _KIND_WORDS.get(mode)
+    words = "|".join(_KIND_WORDS.values())
     for route in routes:
         line = ",".join(f"{latitude:.4f},{longitude:.4f}" for latitude, longitude in _thin(route, _QUERY_POINTS))
         near = f"(around:{round(max_distance_km * 1000)},{line})"
-        if words:
-            parts.append(
-                f'nwr{near}["amenity"~"^(fast_food|restaurant|cafe)$"]'
-                f'[~"^(name|brand|operator|cuisine)$"~"{words}",i];'
-            )
-        if mode in {"cafe", "all"}:
-            parts.append(f'nwr{near}["amenity"="cafe"];')
-        if mode in {"service_area", "all"}:
-            parts.append(f'nwr{near}["highway"="services"];')
+        parts.append(
+            f'nwr{near}["amenity"~"^(fast_food|restaurant|cafe)$"][~"^(name|brand|operator|cuisine)$"~"{words}",i];'
+            f'nwr{near}["amenity"="cafe"];'
+            f'nwr{near}["highway"="services"];'
+        )
     return f"[out:json][timeout:25];({''.join(parts)});out center tags;"
 
 
 def _ask_overpass(query: str) -> list[dict[str, Any]]:
     """Send one query, trying the next server when one is busy."""
     last_error: Exception | None = None
-    for overpass_url, seconds in OVERPASS_SERVERS:
+    for attempt in range(_ROUNDS * len(OVERPASS_URLS)):
+        overpass_url = OVERPASS_URLS[attempt % len(OVERPASS_URLS)]
+        if attempt and attempt % len(OVERPASS_URLS) == 0:
+            sleep(_PAUSE_SECONDS)
         request = Request(
             overpass_url, data=urlencode({"data": query}).encode("utf-8"), headers={"User-Agent": user_agent()}
         )
         try:
             wait_for_turn("overpass")
-            with urlopen(request, timeout=seconds) as response:
+            with urlopen(request, timeout=_ANSWER_SECONDS) as response:
                 payload = json.loads(response.read().decode("utf-8"))
             # A server that runs out of time still answers 200, with a remark and half the places.
             if "error" in str(payload.get("remark", "")):
@@ -165,7 +176,7 @@ def _ask_overpass(query: str) -> list[dict[str, Any]]:
         except Exception as exc:
             last_error = exc
             logger.warning("Food lookup failed via %s: %s", overpass_url, exc)
-    raise FoodLookupUnavailable(str(last_error or "no Overpass mirror reachable"))
+    raise FoodLookupUnavailable(str(last_error))
 
 
 def _classify_food(tags: dict[str, str]) -> str | None:

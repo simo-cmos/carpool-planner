@@ -15,7 +15,7 @@
             {% include "_language_selector.html" %}
             <p class="eyebrow">{{ response_data.name }}</p>
             <h1>{{ invite.trip_name }}</h1>
-            <p class="lede">{{ invite.destination_name }}{% if invite.target_arrival_time %} · {{ t("arrival") }} {{ invite.target_arrival_time }}{% endif %}</p>
+            <p class="lede">{{ invite.destination_name }}{% set trip_day = ride.trip_date if ride else invite.trip_date %}{% if trip_day %} · {{ day(trip_day) }}{% endif %}{% if invite.target_arrival_time %} · {{ t("arrival") }} {{ invite.target_arrival_time }}{% endif %}</p>
         </section>
         {% if saved %}<section class="banner success">{{ t("Saved. The organizer can see your details, and you can change them from this page.") }}</section>{% endif %}
 
