@@ -152,6 +152,7 @@
                     </p>
                     <div class="badge-row">
                         {% if assignment.outbound_departure_time %}<span class="badge">{{ t("Departs") }} {{ assignment.outbound_departure_time }}</span>{% endif %}
+                        {% if assignment.food_stop_time %}<span class="badge">🍴 {{ chosen_trip.food_stop.name }} {{ assignment.food_stop_time }}</span>{% endif %}
                         {% if assignment.destination_arrival_time %}<span class="badge">{{ t("Arrives") }} {{ assignment.destination_arrival_time }}</span>{% endif %}
                         {% if assignment.return_departure_time %}<span class="badge">{{ t("Return") }} {{ assignment.return_departure_time }}</span>{% endif %}
                         <span class="badge">EUR {{ '%.2f'|format(assignment.cost_per_person_eur) }}/person</span>

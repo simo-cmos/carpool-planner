@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 from core.logging_config import LOG_INFO
-from app.database import execute, execute_insert, fetch_all, fetch_one, set_setting
+from app.database import execute, execute_insert, fetch_all, fetch_one, get_setting, set_setting
 from app.hosting import MAX_PEOPLE_PER_TRIP, is_hosted, new_invite_token
 from app.services.common import (
     backup_current_workspace,
@@ -18,6 +18,7 @@ from app.services.common import (
 from app.services.destinations import list_saved_destinations, save_destination_favorite
 from app.services.invites import generate_token, list_trip_responses
 
+FOOD_STOP_SETTING = "food_stop"
 BACKUP_FORMAT = "dmproject-workspace"
 BACKUP_VERSION = 1
 
@@ -31,6 +32,7 @@ def export_workspace_backup() -> str:
             "version": BACKUP_VERSION,
             "workspace": current_workspace_snapshot(),
             "plan": get_cached_optimization_result(),
+            "food_stop": get_setting(FOOD_STOP_SETTING, None),
             "invites": _export_invites(),
             "destinations": list_saved_destinations(),
             "groups": [
@@ -138,6 +140,8 @@ def import_workspace_backup(payload_json: str) -> dict[str, int]:
     if isinstance(payload.get("plan"), dict):
         # People keep their order on import, so the saved plan still fits them.
         set_setting("optimization_cache", {"workspace_key": current_workspace_key(), "payload": payload["plan"]})
+        if isinstance(payload.get("food_stop"), dict):
+            set_setting(FOOD_STOP_SETTING, payload["food_stop"] | {"workspace_key": current_workspace_key()})
     invite_count = _import_invites(payload.get("invites") or [], new_ids)
 
     destinations: list[dict[str, Any]] = payload.get("destinations") or []

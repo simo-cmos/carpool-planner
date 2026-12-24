@@ -412,6 +412,20 @@
         const selectedRouteSet = getSelectedRouteSet(payload);
         (payload.route_sets || []).forEach((routeSet) => {
             const isSelectedRouteSet = selectedRouteSet && routeSet.route_set_index === selectedRouteSet.route_set_index;
+            if (isSelectedRouteSet && routeSet.food_stop) {
+                const stop = routeSet.food_stop;
+                const stopIcon = L.divIcon({
+                    className: "pickup-order-pin",
+                    html: "<div>🍴</div>",
+                    iconSize: [26, 26],
+                    iconAnchor: [13, 13],
+                });
+                pickupLayer.addLayer(
+                    L.marker([stop.latitude, stop.longitude], { icon: stopIcon }).bindPopup(
+                        `<strong>${tr("Food stop")}</strong><br>${escapeHtml(stop.name)}`
+                    )
+                );
+            }
             routeSet.routes.forEach((route) => {
                 const polyline = L.polyline(route.geometry, {
                     color: isSelectedRouteSet ? route.color : "#5C6570",

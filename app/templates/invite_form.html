@@ -42,6 +42,9 @@
                 </div>
             </header>
 
+            {% if not response_data %}
+            <section class="banner success" id="earlier-reply" hidden>{{ t("You already replied from this device.") }} <a href="#">{{ t("See your reply and your ride") }}</a></section>
+            {% endif %}
             {% if field_error %}<section class="banner error">{{ field_error }}</section>{% endif %}
 
             <div class="guest-invite-layout guest-single">
@@ -202,6 +205,19 @@
         {% with hosted_guest = true %}{% include "_hosted_notice.html" %}{% endwith %}
     </main>
     <script>
+        (function () {
+            const banner = document.getElementById("earlier-reply");
+            if (!banner) return;
+            let reply = null;
+            try {
+                reply = localStorage.getItem({{ ("dm-reply-" ~ invite.token)|tojson }});
+            } catch (_error) {
+                /* storage is blocked: the form still works */
+            }
+            if (!reply) return;
+            banner.querySelector("a").href = {{ ("/invite/" ~ invite.token ~ "/preview?response_token=")|tojson }} + encodeURIComponent(reply);
+            banner.hidden = false;
+        }());
         (function () {
             const pickupModeSelect = document.getElementById("pickup-mode-select");
             const meetupFields = document.getElementById("meetup-fields");

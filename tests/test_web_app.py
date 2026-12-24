@@ -1205,12 +1205,10 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(len(responses), 2)
         preview_response = self.client.get(preview_url)
         self.assertEqual(preview_response.status_code, 200)
-        self.assertIn("Guest Preview", preview_response.text)
         self.assertIn("Guest Cleo", preview_response.text)
-        self.assertIn("Route Preview", preview_response.text)
-        self.assertRegex(preview_response.text, r"Showing [^<]*Guest")
-        self.assertIn("Routing option", preview_response.text)
-        self.assertIn("/person", preview_response.text)
+        self.assertIn("Saved. The organizer can see your details", preview_response.text)
+        self.assertIn("Replies so far: 2", preview_response.text)
+        self.assertNotIn("Guest Driver", preview_response.text)
         self.assertNotIn("Best Score", preview_response.text)
 
     def test_guest_can_choose_meetup_pickup_in_public_form(self) -> None:
@@ -1497,12 +1495,12 @@ class WebAppTests(unittest.TestCase):
             self.assertIn(assignment["destination_arrival_time"], {"20:29", "20:30", "20:31"})
 
     def test_driver_route_link_visits_passengers_in_pickup_order(self) -> None:
-        from app.main import _build_maps_url
+        from app.services.rides import maps_links
 
         people = [
             {"location": {"latitude": 44.0 + index, "longitude": 11.0}, "pickup_mode": "home"} for index in range(3)
         ]
-        url = _build_maps_url(
+        [url] = maps_links(
             {"meetup_pickup_locations": {"1": {"latitude": 50.0, "longitude": 5.0}}},
             {"passenger_indices": [2, 1]},
             people,

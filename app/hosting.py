@@ -47,7 +47,7 @@ _SHARED_PATHS = {
     "/api/search-address", "/api/reverse-geocode",
 }
 _BLOCKED_PATHS = ("/login", "/logout", "/settings/security", "/settings/public-share-url", "/docs", "/redoc", "/openapi.json")
-_HEAVY_PATHS = {"/selection", "/optimization", "/share/current"}
+_HEAVY_PATHS = {"/selection", "/optimization", "/share/current", "/food-stop"}
 
 
 class TripStoreError(RuntimeError):
@@ -432,7 +432,7 @@ class HostedTripMiddleware:
 
 
 def _is_heavy(path: str, scope) -> bool:
-    if path in _HEAVY_PATHS or (path.startswith("/invite/") and path.endswith("/preview")):
+    if path in _HEAVY_PATHS:
         return True
     return path == "/api/map-data" and "optimize" in parse_qs(scope.get("query_string", b"").decode("latin-1"))
 

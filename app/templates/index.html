@@ -612,6 +612,7 @@
                                     {% else %}
                                     <div><span>{{ t("Drives alone") }}</span></div>
                                     {% endfor %}
+                                    {% if assignment.food_stop_time %}<div><span>🍴 {{ trip.food_stop.name }}</span><span>{{ assignment.food_stop_time }}</span></div>{% endif %}
                                     <div title="{{ t('Estimated arrival at destination:') }}"><span>➚ {{ destination.name if destination else t("Destination") }}</span><span>{{ assignment.destination_arrival_time or '' }}</span></div>
                                     {% if assignment.return_departure_time %}<div><span>{{ t("Best return departure:") }}</span><span>{{ assignment.return_departure_time }}</span></div>{% endif %}
                                 </div>
@@ -680,6 +681,25 @@
                             </div>
                             {% endif %}
                             {{ plan_cars(trip) }}
+                            {% if trip.food_stop %}
+                            <div class="food-stop" id="food-stop">
+                                <strong>🍴 {{ t("Food stop") }}: {{ trip.food_stop.name }}</strong>
+                                <p class="muted">{{ t("{minutes} minutes there, and up to {extra} minutes of detour. Everyone still arrives on time.", minutes=trip.food_stop.minutes, extra='%.0f'|format(trip.food_stop.extra_min)) }}</p>
+                                {% if trip.food_stop.too_early %}<p><span class="badge badge-warning">{{ t("Earlier than they asked for") }}: {{ trip.food_stop.too_early|join(', ') }}</span></p>{% endif %}
+                                <form method="post" action="/food-stop/remove"><button type="submit" class="secondary">{{ t("Remove the food stop") }}</button></form>
+                            </div>
+                            {% else %}
+                            <form method="post" action="/food-stop" class="food-stop" id="food-stop">
+                                <strong>🍴 {{ t("Add a food stop") }}</strong>
+                                <p class="muted">{% if food_votes %}{{ t("Guest votes") }}: {% for vote, count in food_votes %}{{ food_kinds[vote] if vote in food_kinds else t("No stop, drive straight") }} {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}.{% else %}{{ t("Every car meets at one place near the end of the route.") }}{% endif %}</p>
+                                {% set wanted = (food_votes | map('first') | reject('equalto', 'no_stop') | list + ['pizza'])[0] %}
+                                <div class="food-stop-fields">
+                                    <label><span>{{ t("What to eat") }}</span><select name="kind">{% for kind, label in food_kinds.items() %}<option value="{{ kind }}"{% if kind == wanted %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+                                    <label><span>{{ t("Time there") }}</span><select name="minutes">{% for minutes in food_stop_minutes %}<option value="{{ minutes }}"{% if minutes == 30 %} selected{% endif %}>{{ minutes }} min</option>{% endfor %}</select></label>
+                                    <button type="submit" class="secondary">{{ t("Find the best place") }}</button>
+                                </div>
+                            </form>
+                            {% endif %}
                             <details class="result-details">
                                 <summary>{{ t("Details") }}</summary>
                                 <div class="badge-row">
@@ -754,6 +774,7 @@
                                     {% else %}
                                     <div><span>{{ t("Drives alone") }}</span></div>
                                     {% endfor %}
+                                    {% if assignment.food_stop_time %}<div><span>🍴 {{ trip.food_stop.name }}</span><span>{{ assignment.food_stop_time }}</span></div>{% endif %}
                                     <div title="{{ t('Estimated arrival at destination:') }}"><span>➚ {{ destination.name if destination else t("Destination") }}</span><span>{{ assignment.destination_arrival_time or '' }}</span></div>
                                     {% if assignment.return_departure_time %}<div><span>{{ t("Best return departure:") }}</span><span>{{ assignment.return_departure_time }}</span></div>{% endif %}
                                 </div>
@@ -916,10 +937,23 @@
                     <div class="inline-actions">
                         <button type="button" class="secondary" data-post data-copy-text="{{ message.text }}" data-copy-done="{{ t('Message copied') }}">{{ t("Copy message") }}</button>
                         <a class="button-link secondary-link" data-post href="{{ message.whatsapp_url }}" target="_blank" rel="noopener">{{ t("Share on WhatsApp") }}</a>
-                        <a class="button-link secondary-link" href="{{ message.maps_url }}" target="_blank" rel="noopener">{{ t("Open route in Google Maps") }}</a>
+                        {% for link in message.maps_links %}
+                        <a class="button-link secondary-link" href="{{ link }}" target="_blank" rel="noopener">{{ t("Open route in Google Maps") }}{% if message.maps_links|length > 1 %} {{ loop.index }}/{{ loop.length }}{% endif %}</a>
+                        {% endfor %}
                     </div>
                 </article>
                 {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        {% if is_share and driver_messages and trip_invites %}
+        <section class="panel" id="guest-plan-panel">
+            <h2>{{ t("Show guests their ride") }}</h2>
+            <p class="muted">{% if guest_plan_state == 'hidden' %}{{ t("Guests who replied see who drives them, when and where. Until you press the button they only see their own reply.") }}{% elif guest_plan_state == 'outdated' %}{{ t("The plan changed after you showed it. Guests still see the earlier one.") }}{% else %}{{ t("Guests see their ride when they open the invite link they replied from.") }}{% endif %}</p>
+            <div class="inline-actions">
+                {% if guest_plan_state != 'current' %}<form method="post" action="/share/guests"><button type="submit">{{ t("Show guests their ride") if guest_plan_state == 'hidden' else t("Show the new plan") }}</button></form>{% endif %}
+                {% if guest_plan_state != 'hidden' %}<form method="post" action="/share/guests/hide"><button type="submit" class="secondary">{{ t("Hide it again") }}</button></form>{% endif %}
             </div>
         </section>
         {% endif %}
@@ -1116,6 +1150,7 @@
                 "Time": {{ t("Time") | tojson }},
                 "time unavailable": {{ t("time unavailable") | tojson }},
                 "Pickup": {{ t("Pickup") | tojson }},
+                "Food stop": {{ t("Food stop") | tojson }},
                 "Solo drive": {{ t("Solo drive") | tojson }},
                 "{count} passengers": {{ t("{count} passengers") | tojson }},
                 "Best plan": {{ t("Best plan") | tojson }},
