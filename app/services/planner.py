@@ -402,7 +402,7 @@ def _hydrate_missing_route_timings(assignments, participants, destination, roads
             if order - 1 < len(leg_durations):
                 elapsed += leg_durations[order - 1]
             assignment.pickup_schedule.append(
-                f"{participants[passenger_index].name} at {format_minutes_as_time(inferred_departure_min + elapsed)}"
+                f"{format_minutes_as_time(inferred_departure_min + elapsed)} {participants[passenger_index].name}"
             )
             elapsed += PICKUP_STOP_MINUTES
         if assignment.return_departure_time is None and target_return_min is not None:
@@ -443,7 +443,7 @@ def _apply_assignment_route_metrics(assignment, participants, destination, roads
         pickup_time = _format_time_offset(assignment.outbound_departure_time, elapsed)
         passenger_name = participants[passenger_index].name
         pickup_schedule.append(
-            f"{passenger_name} at {pickup_time}" if pickup_time else f"{passenger_name} pickup"
+            f"{pickup_time} {passenger_name}" if pickup_time else passenger_name
         )
         elapsed += PICKUP_STOP_MINUTES
         assignment.ride_minutes.append(max(duration_min - elapsed, 0.0))

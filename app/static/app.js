@@ -49,7 +49,6 @@
 
     let activeSelectionMarker = null;
     let draggedRow = null;
-    let searchTimeout = null;
     let lastPayload = null;
     let routeLayers = [];
     let pickupLayerGroups = [];
@@ -61,6 +60,11 @@
     const pendingSelectionKey = "dmproject.pendingSelection";
     const scrollPositionKey = "dmproject.scrollY";
     const foodOverlayCache = new Map();
+
+    function tr(key, values = {}) {
+        const text = (config.strings && config.strings[key]) || key;
+        return text.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
+    }
 
     if (hasMap) {
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -77,7 +81,7 @@
     }
 
     function durationText(minutes) {
-        if (minutes == null) return "time unavailable";
+        if (minutes == null) return tr("time unavailable");
         const total = Math.round(minutes);
         return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, "0")}`;
     }
@@ -254,7 +258,7 @@
             if (!payload.error) {
                 applyPointToForm(target, latitude, longitude, payload.display_name, payload.label);
                 if (hasMap && activeSelectionMarker) {
-                    activeSelectionMarker.bindPopup(`<strong>Selected ${target}</strong><br>${escapeHtml(payload.display_name)}`).openPopup();
+                    activeSelectionMarker.bindPopup(`<strong>${tr("Selected point")}</strong><br>${escapeHtml(payload.display_name)}`).openPopup();
                 }
             }
         } catch (_error) {}
@@ -266,12 +270,12 @@
         activeSelectionMarker = L.marker([latitude, longitude], {
             draggable: true,
             icon: selectionIcon,
-            title: `Selected ${target}`,
+            title: tr("Selected point"),
         }).addTo(map);
         activeSelectionMarker.bindPopup(
             displayName
-                ? `<strong>Selected ${target}</strong><br>${escapeHtml(displayName)}`
-                : `<strong>Selected ${target}</strong><br>Drag to refine the point`
+                ? `<strong>${tr("Selected point")}</strong><br>${escapeHtml(displayName)}`
+                : `<strong>${tr("Selected point")}</strong><br>${tr("Drag to refine the point")}`
         ).openPopup();
         savePendingSelection(target, latitude, longitude, displayName || "");
         activeSelectionMarker.on("dragend", async (event) => {
@@ -301,11 +305,6 @@
         container.classList.add("open");
     }
 
-    function renderLoadingResults(container) {
-        container.innerHTML = '<div class="search-result loading-result"><span>Searching addresses...</span></div>';
-        container.classList.add("open");
-    }
-
     function attachEditPopupHandler(marker, participantId) {
         marker.on("popupopen", () => {
             const button = document.querySelector(`[data-edit-id="${participantId}"]`);
@@ -316,8 +315,8 @@
     function routeToggleMarkup(route, index) {
         const drivingTime = durationText(route.duration_min);
         const passengerText = route.passenger_names.length
-            ? `${route.passenger_names.length} passenger${route.passenger_names.length === 1 ? "" : "s"}`
-            : "Solo drive";
+            ? tr("{count} passengers", { count: route.passenger_names.length })
+            : tr("Solo drive");
         return `
             <label class="route-toggle">
                 <div class="route-toggle-head">
@@ -337,7 +336,7 @@
         if (!routeSetSelect) return;
         routeSetSelect.innerHTML = "";
         if (!routeSets || !routeSets.length) {
-            routeSetSelect.innerHTML = '<option value="best">Best plan</option>';
+            routeSetSelect.innerHTML = `<option value="best">${tr("Best plan")}</option>`;
             routeSetSelect.disabled = true;
             return;
         }
@@ -375,9 +374,9 @@
                 zIndexOffset: 1100,
             }).bindPopup(
                 `<strong>${escapeHtml(participant.name)}</strong><br>${escapeHtml(participant.location_name)}<br>` +
-                `${participant.active_in_trip ? "Included in this trip" : "Parked for later"}<br>` +
-                `${participant.can_drive ? "Potential driver" : "Passenger"}<br>` +
-                `<button type="button" class="popup-edit" data-edit-id="${participant.id}">Edit this participant</button>`
+                `${participant.active_in_trip ? tr("Included in this trip") : tr("Parked for later")}<br>` +
+                `${participant.can_drive ? tr("Potential driver") : tr("Passenger")}<br>` +
+                `<button type="button" class="popup-edit" data-edit-id="${participant.id}">${tr("Edit this participant")}</button>`
             );
             attachEditPopupHandler(marker, participant.id);
             markerCluster.addLayer(marker);
@@ -385,7 +384,7 @@
 
         (payload.meetup_spots || []).forEach((spot) => {
             const participantText = (spot.participant_names || []).length
-                ? `<br>Used by: ${escapeHtml((spot.participant_names || []).join(", "))}`
+                ? `<br>${tr("Used by")}: ${escapeHtml((spot.participant_names || []).join(", "))}`
                 : "";
             markerCluster.addLayer(
                 L.marker([spot.latitude, spot.longitude], {
@@ -393,7 +392,7 @@
                     icon: meetupIcon,
                     zIndexOffset: 1200,
                 }).bindPopup(
-                    `<strong>Meetup spot</strong><br>${escapeHtml(spot.name)}` +
+                    `<strong>${tr("Meetup spot")}</strong><br>${escapeHtml(spot.name)}` +
                     `${spot.address_text ? `<br>${escapeHtml(spot.address_text)}` : ""}` +
                     participantText
                 )
@@ -406,7 +405,7 @@
                     title: payload.destination.name,
                     icon: destinationIcon,
                     zIndexOffset: 1500,
-                }).bindPopup(`<strong>Active destination in use</strong><br>${escapeHtml(payload.destination.name)}`)
+                }).bindPopup(`<strong>${tr("Destination")}</strong><br>${escapeHtml(payload.destination.name)}`)
             );
         }
 
@@ -422,9 +421,9 @@
                 }).bindPopup(
                     `<strong>${escapeHtml(routeSet.title)}</strong><br>` +
                     `${escapeHtml(route.driver_name)}<br>` +
-                    `Passengers: ${route.passenger_names.length ? escapeHtml(route.passenger_names.join(", ")) : "none"}<br>` +
-                    `Distance: ${route.distance_km.toFixed(1)} km<br>` +
-                    `Time: ${durationText(route.duration_min)}`
+                    `${tr("Passengers")}: ${route.passenger_names.length ? escapeHtml(route.passenger_names.join(", ")) : tr("none")}<br>` +
+                    `${tr("Distance")}: ${route.distance_km.toFixed(1)} km<br>` +
+                    `${tr("Time")}: ${durationText(route.duration_min)}`
                 );
                 routesLayer.addLayer(polyline);
                 if (isSelectedRouteSet) {
@@ -438,7 +437,7 @@
                             iconAnchor: [13, 13],
                         });
                         const marker = L.marker([pickup.latitude, pickup.longitude], { icon: labelIcon }).bindPopup(
-                            `<strong>Pickup ${pickup.order}</strong><br>${escapeHtml(pickup.name)}`
+                            `<strong>${tr("Pickup")} ${pickup.order}</strong><br>${escapeHtml(pickup.name)}`
                         );
                         pickupLayer.addLayer(marker);
                         pickupMarkers.push(marker);
@@ -472,7 +471,7 @@
                 summaryElement.innerHTML = `<strong>${escapeHtml(selectedRouteSet.title)}</strong><span>${selectedRouteSet.total_distance_km.toFixed(0)} km</span>`;
             } else {
                 summaryElement.classList.add("muted");
-                summaryElement.textContent = "Run optimization to preview routes on the map.";
+                summaryElement.textContent = tr("Run the plan to see routes on the map.");
             }
         }
 
@@ -555,12 +554,12 @@
             renderFoodOverlay(cachedPoints);
             setFoodOverlayStatus(
                 cachedPoints.length
-                    ? `Showing ${cachedPoints.length} ${selectedMode === "all" ? "food stops" : selectedMode.replace("_", " ")} stop${cachedPoints.length === 1 ? "" : "s"}.`
-                    : `No ${selectedMode === "all" ? "food" : selectedMode.replace("_", " ")} stops found within 3 km of this route.`
+                    ? tr("{count} food stops near the route.", { count: cachedPoints.length })
+                    : tr("No food stops of this kind within 3 km of the route.")
             );
             return;
         }
-        setFoodOverlayStatus(`Loading ${selectedMode === "all" ? "food stops" : selectedMode.replace("_", " ")} near the route...`);
+        setFoodOverlayStatus(tr("Looking for food stops near the route…"));
         const requestId = ++foodOverlayRequestId;
         foodOverlayAbortController = new AbortController();
         try {
@@ -574,7 +573,7 @@
             const payload = await response.json();
             if (requestId !== foodOverlayRequestId || selectedMode !== foodMode.value) return;
             if (payload.error === "unavailable") {
-                setFoodOverlayStatus("Food lookup service is unreachable — try again in a minute.");
+                setFoodOverlayStatus(tr("Food stops are unavailable right now. Try again in a minute."));
                 return;
             }
             const results = payload.results || [];
@@ -586,12 +585,12 @@
             renderFoodOverlay(results);
             setFoodOverlayStatus(
                 results.length
-                    ? `Showing ${results.length} ${selectedMode === "all" ? "food stops" : selectedMode.replace("_", " ")} stop${results.length === 1 ? "" : "s"}.`
-                    : `No ${selectedMode === "all" ? "food" : selectedMode.replace("_", " ")} stops found within 3 km of this route.`
+                    ? tr("{count} food stops near the route.", { count: results.length })
+                    : tr("No food stops of this kind within 3 km of the route.")
             );
         } catch (error) {
             if (error && error.name === "AbortError") return;
-            setFoodOverlayStatus("Food overlay is unavailable right now.");
+            setFoodOverlayStatus(tr("Food stops are unavailable right now. Try again in a minute."));
         } finally {
             if (requestId === foodOverlayRequestId) {
                 foodOverlayAbortController = null;
@@ -620,59 +619,61 @@
         foodMode.addEventListener("change", () => loadFoodOverlay());
     }
 
-    async function fetchAddressSuggestions(query, container, onSelect) {
+    function renderSearchNote(container, message) {
+        container.innerHTML = "";
+        const note = document.createElement("div");
+        note.className = "search-result loading-result";
+        note.textContent = message;
+        container.appendChild(note);
+        container.classList.add("open");
+    }
+
+    // Runs on a press of Search or Enter only: the address service forbids lookups on every keystroke.
+    async function searchAddress(input, container, target) {
+        const query = input.value.trim();
         if (query.length < 3) {
-            renderSearchResults([], container, onSelect);
+            renderSearchNote(container, tr("Type at least three letters first."));
+            input.focus();
             return;
         }
+        renderSearchNote(container, tr("Searching…"));
         try {
             const response = await fetch(`/api/search-address?query=${encodeURIComponent(query)}`);
             const payload = await response.json();
-            renderSearchResults(payload.results || [], container, onSelect);
+            if (!response.ok) throw new Error(payload.error);
+            if (!(payload.results || []).length) {
+                renderSearchNote(container, tr("No match. Try adding the town."));
+                return;
+            }
+            renderSearchResults(payload.results, container, (result) => {
+                const latitude = Number(result.latitude);
+                const longitude = Number(result.longitude);
+                if (hasMap) map.setView([latitude, longitude], 14);
+                applyPointToForm(target(), latitude.toFixed(6), longitude.toFixed(6), result.display_name, result.label);
+                placeActiveSelectionMarker(target(), latitude, longitude, result.display_name);
+            });
         } catch (_error) {
-            renderSearchResults([], container, onSelect);
+            renderSearchNote(container, tr("Address search is temporarily unavailable."));
         }
     }
 
-    if (searchInput && searchResults) {
-        searchInput.addEventListener("input", () => {
-            const query = searchInput.value.trim();
-            clearTimeout(searchTimeout);
-            if (query.length >= 3) renderLoadingResults(searchResults);
-            else renderSearchResults([], searchResults, () => {});
-            searchTimeout = window.setTimeout(() => {
-                fetchAddressSuggestions(query, searchResults, (result) => {
-                    const latitude = Number(result.latitude);
-                    const longitude = Number(result.longitude);
-                    if (hasMap) map.setView([latitude, longitude], 14);
-                    applyPointToForm(mapTarget.value, latitude.toFixed(6), longitude.toFixed(6), result.display_name, result.label);
-                    placeActiveSelectionMarker(mapTarget.value, latitude, longitude, result.display_name);
-                });
-            }, 450);
-        });
+    function attachAddressSearch(input, container, target) {
+        if (!input || !container) return;
+        const button = document.querySelector(`[data-search-for="${input.id}"]`);
+        if (button) button.addEventListener("click", () => searchAddress(input, container, target));
+        input.addEventListener("input", () => container.classList.remove("open"));
+        // Outside a form Enter does nothing by itself, so it searches; in a form it still submits.
+        if (!input.form) {
+            input.addEventListener("keydown", (event) => {
+                if (event.key === "Enter") searchAddress(input, container, target);
+            });
+        }
     }
 
-    function attachFormAutocomplete(input, container, target) {
-        if (!input || !container) return;
-        let timeout = null;
-        input.addEventListener("input", () => {
-            const query = input.value.trim();
-            clearTimeout(timeout);
-            if (query.length >= 3) renderLoadingResults(container);
-            else renderSearchResults([], container, () => {});
-            timeout = window.setTimeout(() => {
-                fetchAddressSuggestions(query, container, (result) => {
-                    const latitude = Number(result.latitude);
-                    const longitude = Number(result.longitude);
-                    if (hasMap) map.setView([latitude, longitude], 14);
-                    applyPointToForm(target, latitude.toFixed(6), longitude.toFixed(6), result.display_name, result.label);
-                    placeActiveSelectionMarker(target, latitude, longitude, result.display_name);
-                });
-            }, 450);
-        });
-    }
+    attachAddressSearch(searchInput, searchResults, () => mapTarget.value);
 
     document.addEventListener("click", (event) => {
+        if (event.target.closest("[data-search-for]")) return;
         if (searchResults && searchInput && !searchResults.contains(event.target) && event.target !== searchInput) {
             searchResults.classList.remove("open");
         }
@@ -689,7 +690,7 @@
 
     document.querySelectorAll("[data-confirm]").forEach((element) => {
         element.addEventListener("click", (event) => {
-            const message = element.getAttribute("data-confirm") || "Are you sure?";
+            const message = element.getAttribute("data-confirm") || tr("Are you sure?");
             if (!window.confirm(message)) event.preventDefault();
         });
     });
@@ -697,6 +698,11 @@
     document.querySelectorAll('form[method="post"], form:not([method])').forEach((form) => {
         form.addEventListener("submit", () => {
             window.sessionStorage.setItem(scrollPositionKey, String(window.scrollY));
+            const busy = form.querySelector("[data-busy]");
+            if (busy) {
+                busy.textContent = busy.dataset.busy;
+                busy.disabled = true;
+            }
         });
     });
 
@@ -872,8 +878,8 @@
         if (text.startsWith("/invite/")) text = window.location.origin + text;
         navigator.clipboard
             .writeText(text)
-            .then(() => showToast(copyButton.dataset.copyDone || "Link copied"))
-            .catch(() => showToast("Could not copy the link", true));
+            .then(() => showToast(copyButton.dataset.copyDone || tr("Link copied")))
+            .catch(() => showToast(tr("Could not copy the link"), true));
     });
 
     document.querySelectorAll('form[action="/destination"], form[action="/participants"]').forEach((form) => {
@@ -944,9 +950,9 @@
         address.addEventListener("input", () => derived.forEach((input) => { if (input) input.value = ""; }));
     });
 
-    attachFormAutocomplete(destinationAddressInput, destinationAddressResults, "destination");
-    attachFormAutocomplete(participantAddressInput, participantAddressResults, "participant");
-    attachFormAutocomplete(meetupSpotAddressInput, meetupSpotAddressResults, "meetup");
+    attachAddressSearch(destinationAddressInput, destinationAddressResults, () => "destination");
+    attachAddressSearch(participantAddressInput, participantAddressResults, () => "participant");
+    attachAddressSearch(meetupSpotAddressInput, meetupSpotAddressResults, () => "meetup");
 
     const fuelSelect = participantFuelSelect();
     const consumptionInput = participantConsumptionInput();

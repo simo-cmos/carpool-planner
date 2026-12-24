@@ -283,7 +283,8 @@ _next_call_lock = threading.Lock()
 
 def wait_for_turn(service: str, *, interval: float = 1.0, max_wait: float = 15.0) -> None:
     """Keep all visitors together under a service's limit of one call per second."""
-    if not is_hosted():
+    # Nominatim asks this of every app, and a pasted list looks up many addresses in a row.
+    if not is_hosted() and service != "nominatim":
         return
     with _next_call_lock:
         now = time.monotonic()

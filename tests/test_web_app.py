@@ -691,7 +691,7 @@ class WebAppTests(unittest.TestCase):
         restore_response = self.client.post(f"/history/{trip_id}/restore", follow_redirects=True)
         self.assertEqual(restore_response.status_code, 200)
         self.assertIn("Alice", restore_response.text)
-        self.assertIn("backed up automatically", restore_response.text)
+        self.assertIn("Your previous trip was saved first", restore_response.text)
         backup = get_workspace_backup()
         self.assertIsNotNone(backup)
         self.assertEqual(backup["reason"], f"restore_trip_history_entry:{trip_id}")
@@ -1557,7 +1557,7 @@ class WebAppTests(unittest.TestCase):
                 self.assertIsNotNone(assignment.outbound_departure_time)
                 self.assertIsNotNone(assignment.destination_arrival_time)
                 for item in assignment.pickup_schedule:
-                    self.assertIn(" at ", item)
+                    self.assertRegex(item, r"^\d{2}:\d{2} ")
 
     def test_saved_destination_and_backup_export(self) -> None:
         save_response = self.client.post(
@@ -2606,6 +2606,65 @@ class WebAppTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(list_participants()[0]["vehicle_type"], "motorbike")
+
+    def test_pasted_list_adds_people_and_keeps_the_lines_that_need_a_fix(self) -> None:
+        """One paste replaces a form per person; a bad line must not cost the good ones."""
+
+        def fake_geocode(query: str) -> dict[str, object]:
+            if "Nowhere" in query:
+                raise ValueError("No location was found for that address.")
+            return {"display_name": query, "label": query, "latitude": 46.0, "longitude": 13.2, "source": "test"}
+
+        text = "1. Anna, Via Roma, 12, Udine, auto 4\nLuca; Piazza Garibaldi, Treviso\nMarta, Via Dante, 5\nPaolo, Nowhere 1\nJustAName"
+        with patch("app.services.common.geocode_address", side_effect=fake_geocode):
+            response = self.client.post("/participants/paste", data={"people": text})
+        self.assertEqual(response.status_code, 400)
+        people = {person["name"]: person for person in list_participants()}
+        self.assertEqual(sorted(people), ["Anna", "Luca", "Marta"])
+        self.assertEqual((people["Anna"]["address_text"], people["Anna"]["total_seats"]), ("Via Roma, 12, Udine", 4))
+        self.assertFalse(people["Marta"]["has_car"])  # a house number is not a seat count
+        self.assertIn(">Paolo, Nowhere 1\nJustAName</textarea>", response.text)
+        with patch("app.services.common.geocode_address", side_effect=fake_geocode):
+            again = self.client.post("/participants/paste", data={"people": "anna, Via Roma 1"})
+        self.assertIn("already in the list", again.text)
+        self.assertEqual(len(list_participants()), 3)
+
+    def test_guest_reply_changed_after_import_updates_the_same_person(self) -> None:
+        """The guest page says details can be changed, so the change has to reach the trip."""
+        from app.services import import_all_trip_responses, list_trip_responses
+
+        self.client.post("/destination", data={"name": "Pub", "latitude": "46.0", "longitude": "13.0"})
+        self.client.post("/invites", data={"trip_name": "Night out"})
+        invite = list_trip_invites()[0]
+        guest = {"name": "Gina", "latitude": "46.1", "longitude": "13.1", "has_car": "false"}
+        self.client.post(f"/invite/{invite['token']}", data=guest)
+        import_all_trip_responses(invite["id"])
+        person = list_participants()[0]
+        execute("UPDATE participants SET habit_score = 3 WHERE id = ?", (person["id"],))
+
+        token = list_trip_responses(invite["id"])[0]["response_token"]
+        changed = guest | {"response_token": token, "has_car": "true", "total_seats": "4", "fuel_type": "diesel"}
+        self.client.post(f"/invite/{invite['token']}", data=changed)
+        self.assertEqual(list_trip_invites()[0]["imported_count"], 0)
+        self.assertEqual(import_all_trip_responses(invite["id"]), {"imported": 1, "skipped": 0})
+        people = list_participants()
+        self.assertEqual([(row["id"], row["total_seats"], row["habit_score"]) for row in people], [(person["id"], 4, 3.0)])
+
+        self.client.post(f"/invites/{invite['id']}/use-as-workspace")
+        self.assertEqual(import_all_trip_responses(invite["id"]), {"imported": 0, "skipped": 1})
+        self.assertEqual(len(list_participants()), 1)
+
+    def test_messages_to_send_follow_the_page_language(self) -> None:
+        """The organizer's friends read these, so they cannot stay English."""
+        from app.services import load_sample_dataset
+
+        load_sample_dataset()
+        self.client.post("/optimization")
+        self.client.cookies.set("dmproject_lang", "it")
+        page = self.client.get("/share").text
+        self.assertIn("Passa a prendere:", page)
+        self.assertIn("Totale:", page)
+        self.assertNotIn("Pick up:", page)
 
 
 if __name__ == "__main__":

@@ -123,7 +123,7 @@ def geocode_address(query: str) -> dict[str, Any]:
 
 
 def search_addresses(query: str, limit: int = 5) -> list[dict[str, Any]]:
-    """Return autocomplete-style address suggestions from Nominatim."""
+    """Return address matches for an explicit search from Nominatim."""
     LOG_DEBUG(f"searching addresses — query={query!r}, limit={limit}")
     normalized_query = _normalize_query(query)
     if not normalized_query:
@@ -149,7 +149,7 @@ def search_addresses(query: str, limit: int = 5) -> list[dict[str, Any]]:
         with urlopen(request, timeout=10) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except Exception as exc:  # pragma: no cover - runtime network path
-        logger.warning("Address autocomplete failed: %s", exc)
+        logger.warning("Address search failed: %s", exc)
         raise ValueError("Address search is temporarily unavailable.") from exc
 
     suggestions = []

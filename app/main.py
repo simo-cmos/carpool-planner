@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import base64
+from functools import partial
 from datetime import date
 from core.logging_config import LOG_INFO, LOG_DEBUG, init_logging
 from html import escape
@@ -92,6 +93,7 @@ from app.services import (
     import_trip_response,
     import_workspace_backup,
     import_participants_csv,
+    parse_pasted_people,
     list_groups,
     list_saved_meetup_spots,
     list_participants,
@@ -144,10 +146,11 @@ FLASH_MESSAGES = {
     "invite-workspace-loaded": "Guest session loaded as the current trip. Your previous trip was saved first.",
     "security-updated": "Organizer password saved. Admin pages now require login.",
     "security-removed": "Organizer password removed. The app is open again.",
-    "workspace-imported": "Workspace backup imported. Your current trip was saved first.",
+    "people-added": "Everyone was added.",
+    "workspace-imported": "Trip file opened. Your previous trip was saved first.",
 }
 LANGUAGE_COOKIE_NAME = "dmproject_lang"
-STATIC_ASSET_VERSION = "20261224-ux"
+STATIC_ASSET_VERSION = "20261224-ux2"
 FOOD_STOP_VOTE_OPTIONS = {
     "mcdonalds": "🍟 McDonald's",
     "burger_king": "🍔 Burger King",
@@ -182,6 +185,7 @@ SCROLL_TARGET_TABS = {
     "meetup-spots-panel": "places",
     "participants-panel": "people",
     "participant-form-panel": "people",
+    "paste-people": "people",
     "map-panel": None,
     "driver-selection-section": "results",
     "optimization-results-section": "results",
@@ -194,6 +198,7 @@ SCROLL_TARGET_PAGES = {
     "guest-invites-panel": "share",
     "advanced-settings-panel": "settings",
     "trip-history-panel": "trips",
+    "trip-file-panel": "trips",
 }
 
 
@@ -834,6 +839,10 @@ def render_home(request: Request, status_code: int = 200, **extra: object):
         extra["error"] = _translate_request(request, str(extra["error"]))
     if isinstance(extra.get("success"), str):
         extra["success"] = _translate_request(request, str(extra["success"]))
+    if isinstance(extra.get("field_errors"), dict):
+        extra["field_errors"] = {
+            key: _translate_request(request, str(message)) for key, message in extra["field_errors"].items()
+        }
     return templates.TemplateResponse(
         request,
         "index.html",
@@ -898,32 +907,42 @@ def _resolve_share_context(route_set_index: int | None):
     return optimization, chosen_trip, route_set_index
 
 
-def _build_share_summary(chosen_trip: dict[str, object], optimization: dict[str, object], destination: dict[str, object] | None) -> str:
+def _build_share_summary(chosen_trip: dict[str, object], optimization: dict[str, object], destination: dict[str, object] | None, language: str = "en") -> str:
     """Build the message for the group chat: who rides with whom, and when."""
+    t = partial(translate, language)
     participants = optimization["participants"]
-    lines = [f"Carpool to {destination['name']}" if destination else "Carpool plan"]
+    lines = [t("Carpool to {place}", place=destination["name"]) if destination else t("Carpool plan")]
     if destination and destination.get("target_arrival_time"):
-        lines.append(f"Arrival: {destination['target_arrival_time']}")
+        lines.append(t("Arrival: {time}", time=destination["target_arrival_time"]))
     for assignment in chosen_trip["assignments"]:
         driver = participants[assignment["driver_index"]]["name"]
         departure = assignment.get("outbound_departure_time")
-        lines.extend(["", f"{driver} drives" + (f", leaves at {departure}" if departure else "")])
+        lines.append("")
+        lines.append(
+            t("{name} drives, leaves at {time}", name=driver, time=departure) if departure else t("{name} drives", name=driver)
+        )
         for order, passenger_index in enumerate(assignment["passenger_indices"]):
             schedule = assignment.get("pickup_schedule") or []
             stop = schedule[order] if order < len(schedule) else participants[passenger_index]["name"]
             lines.append(f"- {stop}")
         if not assignment["passenger_indices"]:
-            lines.append("- no passengers")
+            lines.append("- " + t("no passengers"))
         if assignment.get("destination_arrival_time"):
-            lines.append(f"Arrives around {assignment['destination_arrival_time']}")
+            lines.append(t("Arrives around {time}", time=assignment["destination_arrival_time"]))
     left_out = [participants[index]["name"] for index in chosen_trip.get("unassigned_passenger_indices") or []]
     if left_out:
-        lines.extend(["", f"Still without a seat: {', '.join(left_out)}"])
-    if chosen_trip.get("meetup_instructions"):
-        lines.extend(["", "Meetup points:"])
-        lines.extend(f"- {instruction}" for instruction in chosen_trip["meetup_instructions"])
-    lines.extend(
-        ["", f"Total: {chosen_trip['total_distance_km']:.0f} km, about EUR {chosen_trip['total_cost_eur']:.2f} for fuel and tolls"]
+        lines.extend(["", t("Still without a seat: {names}", names=", ".join(left_out))])
+    meetups = chosen_trip.get("meetup_pickup_locations") or {}
+    if meetups:
+        lines.extend(["", t("Meetup points:")])
+        lines.extend(f"- {participants[int(index)]['name']}: {place['name']}" for index, place in meetups.items())
+    lines.append("")
+    lines.append(
+        t(
+            "Total: {km} km, about EUR {cost} for fuel and tolls",
+            km=f"{chosen_trip['total_distance_km']:.0f}",
+            cost=f"{chosen_trip['total_cost_eur']:.2f}",
+        )
     )
     return "\n".join(lines)
 
@@ -957,27 +976,39 @@ def _build_maps_url(chosen_trip: dict[str, object], assignment: dict[str, object
     return f"https://www.google.com/maps/dir/?{urlencode(parameters)}"
 
 
-def _build_driver_messages(chosen_trip: dict[str, object], optimization: dict[str, object], destination: dict[str, object] | None) -> list[dict[str, str]]:
+def _build_driver_messages(chosen_trip: dict[str, object], optimization: dict[str, object], destination: dict[str, object] | None, language: str = "en") -> list[dict[str, str]]:
     """One short WhatsApp-ready message per driver: who to pick up, when, where to."""
+    t = partial(translate, language)
     participants = optimization["participants"]
-    destination_name = destination["name"] if destination else "the destination"
+    destination_name = destination["name"] if destination else t("the destination")
     messages = []
     for assignment in chosen_trip["assignments"]:
         driver = participants[assignment["driver_index"]]["name"]
         riders = [participants[index]["name"] for index in assignment["passenger_indices"]]
-        lines = [f"{driver}, you drive to {destination_name}."]
+        lines = [t("{name}, you drive to {place}.", name=driver, place=destination_name)]
         if assignment.get("outbound_departure_time"):
-            lines.append(f"Leave at {assignment['outbound_departure_time']}.")
-        lines.append("Pick up: " + (", ".join(riders) if riders else "nobody, you go solo."))
-        for stop in assignment.get("pickup_schedule", []):
-            lines.append(f"  {stop}")
+            lines.append(t("Leave at {time}.", time=assignment["outbound_departure_time"]))
+        stops = assignment.get("pickup_schedule") or []
+        if not riders:
+            lines.append(t("Nobody to pick up, you go solo."))
+        elif stops:
+            lines.append(t("Pick up: {names}", names="").rstrip())
+            lines.extend(f"  {stop}" for stop in stops)
+        else:
+            lines.append(t("Pick up: {names}", names=", ".join(riders)))
         if assignment.get("destination_arrival_time"):
-            lines.append(f"Arrive around {assignment['destination_arrival_time']}.")
-        lines.append(f"About {assignment['route_distance_km']:.0f} km, EUR {assignment['cost_per_person_eur']:.2f} per person.")
+            lines.append(t("Arrive around {time}.", time=assignment["destination_arrival_time"]))
+        lines.append(
+            t(
+                "About {km} km, EUR {cost} per person.",
+                km=f"{assignment['route_distance_km']:.0f}",
+                cost=f"{assignment['cost_per_person_eur']:.2f}",
+            )
+        )
         preview = "\n".join(lines)  # the page has a button for the route, so it skips the long link
         maps_url = _build_maps_url(chosen_trip, assignment, participants, destination)
         if maps_url:
-            lines.append(f"Route: {maps_url}")
+            lines.append(t("Route: {url}", url=maps_url))
         text = "\n".join(lines)
         messages.append(
             {
@@ -1010,9 +1041,9 @@ def _render_app_page(request: Request, page: str):
     if page == "share" and get_cached_optimization_result() is not None:
         shared_optimization, chosen_trip, chosen_index = _resolve_share_context(None)
         if chosen_trip is not None:
-            driver_messages = _build_driver_messages(chosen_trip, shared_optimization, get_destination())
+            driver_messages = _build_driver_messages(chosen_trip, shared_optimization, get_destination(), _get_request_language(request))
             share_plan_title = plan_title(chosen_trip, shared_optimization["participants"])
-            group_message = _build_share_summary(chosen_trip, shared_optimization, get_destination())
+            group_message = _build_share_summary(chosen_trip, shared_optimization, get_destination(), _get_request_language(request))
             share_route_set_index = chosen_index
     return render_home(
         request,
@@ -1577,9 +1608,7 @@ def create_or_update_participant(
             request,
             status_code=400,
             error="Please fix the participant form errors.",
-            field_errors={
-                key: _translate_request(request, message) for key, message in field_errors.items()
-            },
+            field_errors=field_errors,
             editing_participant=get_participant(int(participant_id))
             if participant_id.strip().isdigit()
             else None,
@@ -2584,7 +2613,7 @@ async def import_workspace(request: Request, backup_file: UploadFile = File(...)
             request,
             status_code=400,
             error=str(error) or "Workspace import failed.",
-            scroll_target="destination-panel",
+            scroll_target="trip-file-panel",
         )
     LOG_INFO(f"workspace import restored {result}")
     return _redirect_to_page(request, page="plan", flash="workspace-imported", scroll="participants-panel")
@@ -2602,7 +2631,7 @@ def share_current_plan(request: Request, download: bool = False, route_set_index
         return HTMLResponse(_translate_request(request, "No optimized plan is available yet."), status_code=400)
     map_payload = build_map_payload(include_routes=True)
     destination = get_destination()
-    share_summary = _build_share_summary(chosen_trip, optimization, destination)
+    share_summary = _build_share_summary(chosen_trip, optimization, destination, _get_request_language(request))
     share_map_svg = _build_share_map_svg(map_payload, chosen_index)
     selected_route_set = next(
         (route_set for route_set in map_payload.get("route_sets", []) if route_set.get("route_set_index") == chosen_index),
@@ -2656,6 +2685,66 @@ async def import_participants(
             scroll_target="participants-panel",
         )
     return render_home(request, success=f"Imported {result['count']} participants from CSV.")
+
+
+@app.post("/participants/paste")
+def add_pasted_participants(request: Request, people: str = Form("")):
+    """Add several people from "name, address, car 5" lines, keeping the lines that need a fix."""
+    parsed, problems = parse_pasted_people(people)
+    LOG_INFO(f"adding pasted people — {len(parsed)} readable lines, {len(problems)} problems")
+    existing = list_participants()
+    known_names = {str(participant["name"]).strip().lower() for participant in existing}
+    added = 0
+    for person in parsed:
+        if person["name"].lower() in known_names:
+            problems.append((person["line"], "This name is already in the list."))
+            continue
+        if is_hosted() and len(existing) + added >= MAX_PEOPLE_PER_TRIP:
+            problems.append((person["line"], "This trip is full."))
+            continue
+        try:
+            location = resolve_location_input(
+                name="",
+                address_text=person["address_text"],
+                latitude=None,
+                longitude=None,
+                fallback_name=person["name"],
+            )
+        except ValueError as error:
+            problems.append((person["line"], str(error)))
+            continue
+        added += 1
+        known_names.add(person["name"].lower())
+        save_participant(
+            participant_id=None,
+            name=person["name"],
+            address_text=location["address_text"],
+            location_name=location["name"],
+            latitude=location["latitude"],
+            longitude=location["longitude"],
+            has_car=person["has_car"],
+            vehicle_type=person["vehicle_type"],
+            fuel_type="gasoline" if person["has_car"] else None,
+            consumption_l_per_100km=FUEL_TYPE_DEFAULT_CONSUMPTION["gasoline"] if person["has_car"] else None,
+            total_seats=person["total_seats"],
+            habit_score=0.0,
+            priority_rank=len(existing) + added,
+        )
+    typed_lines = [line.strip() for line in people.splitlines()]
+    problems.sort(key=lambda problem: typed_lines.index(problem[0]))
+    if not problems and added:
+        return _redirect_to_page(request, page="plan", flash="people-added", scroll="participants-panel")
+    return render_home(
+        request,
+        status_code=400,
+        success=_translate_request(request, "Added: {count}.", count=added) if added else None,
+        error="Some lines need a fix. They are still in the box." if problems else "Write one person per line first.",
+        paste_text="\n".join(line for line, _ in problems),
+        paste_problems=[
+            {"line": line, "message": _translate_request(request, message)} for line, message in problems
+        ],
+        scroll_target="paste-people",
+    )
 
 
 @app.get("/api/map-data")

@@ -25,8 +25,8 @@ project, older name.
 - 🌱 See the impact: cars, km, EUR and CO₂ saved against everyone driving alone
 - 🔐 Optional organizer password — admin pages require login, guest links keep working
 - 📱 Installable as a phone or desktop app, with light and dark themes
-- 🌐 Organizer interface in English, Italian, French and Spanish (status and error
-  messages are still English-only)
+- 📋 Paste a list of names and addresses, or keep a trip as a file and open it again later
+- 🌐 Interface and the messages you send in English, Italian, French and Spanish
 
 ## Screenshots
 

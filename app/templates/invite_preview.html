@@ -155,7 +155,6 @@
                 {% for response in responses %}
                 <article class="mini-card">
                     <strong>{{ response.name }}</strong>
-                    {% if response.location_name != response.name %}<span class="muted">{{ response.location_name }}</span>{% endif %}
                     <span class="muted">{% if response.has_car %}{{ t("Can drive") }}{% if response.vehicle_type == 'motorbike' %} · {{ t("Motorbike") }}{% endif %}{% else %}{{ t("Passenger only") }}{% endif %} · {{ response.role_tag }}</span>
                 </article>
                 {% endfor %}

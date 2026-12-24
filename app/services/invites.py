@@ -10,7 +10,7 @@ from core.logging_config import LOG_INFO
 from app.hosting import new_invite_token
 from app.database import execute, execute_insert, fetch_all, fetch_one
 from app.services.common import backup_current_workspace, load_workspace_snapshot, get_destination, set_current_dataset_context
-from app.services.participants import list_participants, save_participant
+from app.services.participants import get_participant, list_participants, save_participant
 from core.config import FUEL_TYPE_DEFAULT_CONSUMPTION, VEHICLE_TYPES
 
 
@@ -281,7 +281,7 @@ def save_trip_response(
             consumption_l_per_100km = ?, total_seats = ?, role_tag = ?, outbound_earliest_time = ?,
             outbound_latest_time = ?, return_earliest_time = ?, return_latest_time = ?,
             food_stop_vote = ?,
-            status = CASE WHEN status = 'imported' THEN status ELSE 'submitted' END,
+            status = CASE WHEN status IN ('imported', 'changed') THEN 'changed' ELSE 'submitted' END,
             updated_at = CURRENT_TIMESTAMP
         WHERE response_token = ?
         """,
@@ -291,14 +291,28 @@ def save_trip_response(
 
 
 def import_trip_response(response_id: int) -> dict[str, Any]:
-    """Import one guest response into the current participant workspace."""
+    """Import one guest response, updating the person it created if the guest replied again."""
     response = get_trip_response(response_id)
     if response is None:
         raise ValueError("Response not found.")
-    if response.get("imported_participant_id"):
+    linked_id = response.get("imported_participant_id")
+    existing = get_participant(int(linked_id)) if linked_id else None
+    if existing is not None and response["status"] == "imported":
         raise ValueError("This response was already imported.")
     participant_snapshot = _build_participant_snapshot_from_response(response, len(list_participants()) + 1)
-    participant_id = save_participant(participant_id=None, **participant_snapshot)
+    if existing is not None:
+        # These belong to the organizer, not to the guest form.
+        for key in ("habit_score", "availability_tag", "priority_rank"):
+            participant_snapshot[key] = existing[key]
+        participant_snapshot["active_in_trip"] = bool(existing["active_in_trip"])
+        participant_snapshot["force_drive_alone"] = bool(existing["force_drive_alone"]) and participant_snapshot["has_car"]
+    participant_id = save_participant(participant_id=existing["id"] if existing else None, **participant_snapshot)
+    _link_response(response_id, participant_id)
+    return get_trip_response(response_id) or {}
+
+
+def _link_response(response_id: int, participant_id: int) -> None:
+    """Remember which participant one guest response became."""
     execute(
         """
         UPDATE trip_responses
@@ -307,15 +321,14 @@ def import_trip_response(response_id: int) -> dict[str, Any]:
         """,
         (participant_id, response_id),
     )
-    return get_trip_response(response_id) or {}
 
 
 def import_all_trip_responses(invite_id: int) -> dict[str, int]:
-    """Import every submitted response for one invite."""
+    """Import every new or changed response for one invite."""
     imported = 0
     skipped = 0
     for response in list_trip_responses(invite_id):
-        if response.get("imported_participant_id"):
+        if response["status"] == "imported":
             skipped += 1
             continue
         import_trip_response(int(response["id"]))
@@ -349,6 +362,9 @@ def load_invite_session_into_workspace(invite_id: int) -> dict[str, Any]:
             "ride_together_rules": [],
         }
     )
+    # Snapshots are inserted in order, so a later "import" updates these people instead of doubling them.
+    for response, participant in zip(responses, sorted(list_participants(), key=lambda row: row["id"])):
+        _link_response(int(response["id"]), int(participant["id"]))
     set_current_dataset_context(
         dataset_type="invite",
         dataset_id=invite_id,

@@ -2298,3 +2298,13 @@ body.show-help :is(h2, h3, summary, p, strong)[title]::after {
 
 /* Leaflet stacks its markers at z-index 600; keep them inside the map, below the phone nav. */
 .planner-map { isolation: isolate; }
+
+.search-field { display: flex; gap: 8px; align-items: stretch; }
+.search-field input { flex: 1 1 auto; min-width: 0; }
+.search-field button { flex: none; }
+.trip-file-actions { display: grid; gap: 16px; justify-items: start; }
+/* An address with its Search button needs the full row to stay readable. */
+.participants-form .autocomplete-field:has(.search-field),
+.participants-form label:has(#participant-name),
+#destination-form label:has(#destination-name),
+#destination-form .autocomplete-field { grid-column: 1 / -1; }
