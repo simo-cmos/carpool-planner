@@ -448,13 +448,14 @@ def restore_workspace_backup() -> None:
     load_workspace_snapshot(backup["snapshot"])
 
 
-def load_workspace_snapshot(snapshot: dict[str, Any]) -> None:
-    """Replace current app state with a previously serialized snapshot."""
+def load_workspace_snapshot(snapshot: dict[str, Any]) -> dict[int, int]:
+    """Replace current app state with a serialized snapshot; return old to new person ids."""
     LOG_INFO(f"loading workspace snapshot — {len(snapshot.get('participants', []))} participants")
     execute("DELETE FROM participants")
     clear_current_dataset_context()
+    new_ids: dict[int, int] = {}
     for participant in snapshot.get("participants", []):
-        save_participant(
+        new_id = save_participant(
             participant_id=None,
             name=participant["name"],
             address_text=participant.get("address_text"),
@@ -483,6 +484,8 @@ def load_workspace_snapshot(snapshot: dict[str, Any]) -> None:
             return_earliest_time=participant.get("return_earliest_time"),
             return_latest_time=participant.get("return_latest_time"),
         )
+        if participant.get("id") is not None:
+            new_ids[int(participant["id"])] = new_id
     destination = snapshot.get("destination")
     if destination:
         save_destination(
@@ -494,8 +497,16 @@ def load_workspace_snapshot(snapshot: dict[str, Any]) -> None:
         )
     else:
         clear_destination()
-    set_setting("pickup_order_rules", snapshot.get("pickup_order_rules", []))
-    set_setting("ride_together_rules", snapshot.get("ride_together_rules", []))
+    # People get new ids on every load, so the rules have to follow them.
+    for key in ("pickup_order_rules", "ride_together_rules"):
+        set_setting(
+            key,
+            [
+                {field: new_ids.get(person_id, person_id) for field, person_id in rule.items()}
+                for rule in snapshot.get(key, [])
+            ],
+        )
+    return new_ids
 
 
 def duplicate_last_trip() -> None:
@@ -553,6 +564,7 @@ def serialize_optimization(payload: dict[str, Any]) -> dict[str, Any]:
             "destination_arrival_time": assignment.destination_arrival_time,
             "return_departure_time": assignment.return_departure_time,
             "pickup_schedule": assignment.pickup_schedule,
+            "ride_minutes": list(getattr(assignment, "ride_minutes", [])),
             "time_window_violation_min": assignment.time_window_violation_min,
         }
 
@@ -574,6 +586,8 @@ def serialize_optimization(payload: dict[str, Any]) -> dict[str, Any]:
             "max_route_duration_min": result.max_route_duration_min,
             "route_duration_spread_min": result.route_duration_spread_min,
             "max_detour_ratio": result.max_detour_ratio,
+            "longest_ride_min": getattr(result, "longest_ride_min", 0.0),
+            "plan_cost": getattr(result, "plan_cost", 0.0),
             "assignments": [serialize_assignment(assignment) for assignment in result.assignments],
             "total_time_window_violation_min": result.total_time_window_violation_min,
             "return_total_time_window_violation_min": result.return_total_time_window_violation_min,

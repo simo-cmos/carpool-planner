@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 import base64
+from functools import partial
 from datetime import date
 from core.logging_config import LOG_INFO, LOG_DEBUG, init_logging
 from html import escape
 import math
+import os
 from pathlib import Path
 import threading
 import time
@@ -27,7 +29,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.database import init_db
 from app.geocoding import search_addresses
-from app.mapping import reverse_geocode, build_route_preview
+from app.mapping import reverse_geocode
 from app.pois import FoodLookupUnavailable, find_food_along_route
 from app.costs import sync_fuel_prices
 from app.services.auth import (
@@ -41,8 +43,17 @@ from app.services.auth import (
     set_password,
     verify_password,
 )
+from app.hosting import (
+    MAX_PEOPLE_PER_TRIP,
+    HostedTripMiddleware,
+    is_hosted,
+    public_base_url,
+    start_sweeper,
+    trip_ttl_label,
+    user_agent,
+)
 from app.services.notifier import get_notifier_settings, queue_notification_event
-from app.time_utils import normalize_time_text, time_text_to_minutes
+from app.time_utils import normalize_time_text
 from app.i18n import SUPPORTED_LANGUAGES, normalize_language, translate
 from app.services import (
     SOLVER_CATALOG,
@@ -65,7 +76,17 @@ from app.services import (
     export_participants_csv,
     export_workspace_backup,
     get_app_settings,
-    get_cached_optimization_result,
+    FOOD_STOP_MINUTES,
+    add_food_stop_to_map,
+    choose_food_stop,
+    current_plan,
+    food_vote_tally,
+    guest_plan_status,
+    hide_plan_from_guests,
+    maps_links,
+    remove_food_stop,
+    ride_for_response,
+    share_plan_with_guests,
     get_cached_selection_result,
     get_current_dataset_context,
     get_destination,
@@ -82,6 +103,7 @@ from app.services import (
     import_trip_response,
     import_workspace_backup,
     import_participants_csv,
+    parse_pasted_people,
     list_groups,
     list_saved_meetup_spots,
     list_participants,
@@ -98,7 +120,6 @@ from app.services import (
     restore_trip_history_entry,
     run_driver_selection,
     run_optimization,
-    run_sandbox_optimization,
     save_app_settings,
     save_public_access_url,
     save_public_access_urls,
@@ -114,9 +135,7 @@ from app.services import (
     save_trip_history,
     delete_meetup_spot,
 )
-from core.config import DEFAULT_SOLVER, ESTIMATED_AVERAGE_SPEED_KMH, FUEL_TYPES, FUEL_TYPE_DEFAULT_CONSUMPTION, VEHICLE_TYPES
-from core.models import Car, Location, Participant
-from core.utils import haversine_distance
+from core.config import DEFAULT_SOLVER, FUEL_TYPES, FUEL_TYPE_DEFAULT_CONSUMPTION, VEHICLE_TYPES
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -134,10 +153,15 @@ FLASH_MESSAGES = {
     "invite-workspace-loaded": "Guest session loaded as the current trip. Your previous trip was saved first.",
     "security-updated": "Organizer password saved. Admin pages now require login.",
     "security-removed": "Organizer password removed. The app is open again.",
-    "workspace-imported": "Workspace backup imported. Your current trip was saved first.",
+    "people-added": "Everyone was added.",
+    "food-stop-added": "Food stop added. Everyone leaves a little earlier.",
+    "food-stop-removed": "Food stop removed.",
+    "guest-plan-shared": "Guests can now see their ride.",
+    "guest-plan-hidden": "Guests no longer see the plan.",
+    "workspace-imported": "Trip file opened. Your previous trip was saved first.",
 }
 LANGUAGE_COOKIE_NAME = "dmproject_lang"
-STATIC_ASSET_VERSION = "20260910-solvers-merge"
+STATIC_ASSET_VERSION = "20261224-ux3"
 FOOD_STOP_VOTE_OPTIONS = {
     "mcdonalds": "🍟 McDonald's",
     "burger_king": "🍔 Burger King",
@@ -171,6 +195,8 @@ SCROLL_TARGET_TABS = {
     "destination-panel": "places",
     "meetup-spots-panel": "places",
     "participants-panel": "people",
+    "participant-form-panel": "people",
+    "paste-people": "people",
     "map-panel": None,
     "driver-selection-section": "results",
     "optimization-results-section": "results",
@@ -181,15 +207,19 @@ SCROLL_TARGET_TABS = {
 SCROLL_TARGET_PAGES = {
     **{target: "plan" for target in SCROLL_TARGET_TABS},
     "guest-invites-panel": "share",
+    "guest-plan-panel": "share",
     "advanced-settings-panel": "settings",
     "trip-history-panel": "trips",
+    "trip-file-panel": "trips",
 }
 
 
-def build_next_action(onboarding: dict[str, bool], has_plan: bool) -> dict[str, str]:
+def build_next_action(onboarding: dict[str, bool], has_plan: bool, pending_replies: int = 0) -> dict[str, str]:
     """Pick the single most useful next step for the home page."""
     if not onboarding["has_destination"]:
         return {"label": "Set a destination", "href": "/plan?tab=places"}
+    if pending_replies:
+        return {"label": "Import guest replies", "href": "/share?scroll=guest-invites-panel"}
     if not onboarding["has_participants"]:
         return {"label": "Add people", "href": "/plan?tab=people"}
     if not onboarding["has_driver"]:
@@ -198,6 +228,27 @@ def build_next_action(onboarding: dict[str, bool], has_plan: bool) -> dict[str, 
         return {"label": "Run the plan", "href": "/optimization", "method": "post"}
     return {"label": "Share the plan", "href": "/share"}
 
+
+def plan_title(trip, participants: list) -> str:
+    """Name a plan after its drivers; set names like "Best Score" say nothing to the group.
+
+    Accepts both the cached dict payload and the result objects the guest preview works with.
+    """
+    def read(item, key):
+        return item[key] if isinstance(item, dict) else getattr(item, key)
+
+    return " + ".join(
+        str(read(participants[read(assignment, "driver_index")], "name")) for assignment in read(trip, "assignments")
+    )
+
+
+def duration_text(minutes: float | None) -> str:
+    """Format minutes as '45 min' or '1 h 20'."""
+    total = round(minutes or 0)
+    return f"{total} min" if total < 60 else f"{total // 60} h {total % 60:02d}"
+
+
+templates.env.globals.update(plan_title=plan_title, duration=duration_text)
 
 app = FastAPI(title="Drivers Manager")
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
@@ -302,6 +353,20 @@ def update_security_settings(
     return response
 
 
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy_page(request: Request):
+    """Explain what the hosted app stores. A local install has nothing to declare."""
+    if not is_hosted():
+        return RedirectResponse("/", status_code=303)
+    return templates.TemplateResponse(request, "privacy.html", _template_context(request))
+
+
+@app.get("/healthz", include_in_schema=False)
+def health_check() -> PlainTextResponse:
+    """Answer the host's health check without touching any trip."""
+    return PlainTextResponse("OK")
+
+
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def pwa_manifest() -> FileResponse:
     """Serve the PWA manifest from the root so its scope covers the whole app."""
@@ -322,6 +387,8 @@ def on_startup() -> None:
     init_db()
     LOG_INFO("database ready — starting background fuel-price sync")
     threading.Thread(target=sync_fuel_prices, kwargs={"force": False}, daemon=True).start()
+    if is_hosted():
+        start_sweeper()
     LOG_INFO("startup complete — server is ready")
 
 
@@ -406,6 +473,8 @@ def _host_from_public_url(public_url: str | None) -> str:
 
 def _public_request_mode(request: Request) -> str | None:
     """Classify the request as guest/admin public access based on the saved hosts."""
+    if is_hosted():
+        return None
     sharing = get_app_settings().get("sharing", {})
     guest_host = _host_from_public_url(sharing.get("guest_public_base_url"))
     admin_host = _host_from_public_url(sharing.get("admin_public_base_url"))
@@ -531,6 +600,7 @@ def _base_template_context(request: Request) -> dict[str, object]:
         # Base context, not build_context: the guest invite form needs it too.
         "vehicle_types": VEHICLE_TYPES,
         "auth_enabled": is_password_set(),
+        "hosted": {"hours": trip_ttl_label(), "contact_url": os.environ.get("DMPROJECT_CONTACT_URL", "")} if is_hosted() else None,
         "is_authenticated": _is_authenticated(request),
         "t": lambda key, **kwargs: translate(current_language, key, **kwargs),
     }
@@ -655,7 +725,7 @@ def build_context(request: Request, **extra: object) -> dict[str, object]:
     driver_count = sum(1 for participant in participants if participant["has_car"])
     active_driver_count = sum(1 for participant in active_participants if participant["has_car"])
     defaults = get_app_settings()
-    guest_public_base_url = defaults.get("sharing", {}).get("guest_public_base_url", "")
+    guest_public_base_url = _guest_base_url(request)
     admin_public_base_url = defaults.get("sharing", {}).get("admin_public_base_url", "")
     current_dataset = get_current_dataset_context()
     trip_invites = []
@@ -670,7 +740,9 @@ def build_context(request: Request, **extra: object) -> dict[str, object]:
         synced_response_count = current_dataset.get("response_count") if is_active_dataset else None
         invite = invite | {
             "public_link": public_link,
-            "whatsapp_url": f"https://wa.me/?text={quote(public_link)}" if guest_public_base_url else "",
+            "whatsapp_url": (
+                f"https://wa.me/?text={quote(_build_invite_message(invite, public_link))}" if guest_public_base_url else ""
+            ),
             "is_active_dataset": is_active_dataset,
             "has_new_responses": is_active_dataset and invite.get("response_count", 0) != synced_response_count,
             "synced_response_count": synced_response_count,
@@ -708,6 +780,11 @@ def build_context(request: Request, **extra: object) -> dict[str, object]:
         "has_driver": active_driver_count > 0,
         "has_history": len(list_trip_history()) > 0,
     }
+    pending_guest_replies = sum(
+        max(int(invite.get("response_count") or 0) - int(invite.get("imported_count") or 0), 0)
+        for invite in trip_invites
+        if invite.get("status") == "open"
+    )
     return {
         "participants": participants,
         "active_participants": active_participants,
@@ -735,15 +812,17 @@ def build_context(request: Request, **extra: object) -> dict[str, object]:
         "settings": defaults,
         "solver_catalog": SOLVER_CATALOG,
         "editing_participant": None,
+        "participant_form": None,
         "field_errors": {},
         "onboarding": onboarding,
         "onboarding_complete": all(onboarding.values()),
-        "next_action": build_next_action(onboarding, extra.get("optimization") is not None),
-        "pending_guest_replies": sum(
-            max(int(invite.get("response_count") or 0) - int(invite.get("imported_count") or 0), 0)
-            for invite in trip_invites
-            if invite.get("status") == "open"
+        "food_votes": food_vote_tally() if extra.get("optimization") else [],
+        "food_kinds": {key: label for key, label in FOOD_STOP_VOTE_OPTIONS.items() if key != "no_stop"},
+        "food_stop_minutes": FOOD_STOP_MINUTES,
+        "next_action": build_next_action(
+            onboarding, extra.get("optimization") is not None, pending_guest_replies
         ),
+        "pending_guest_replies": pending_guest_replies,
         "active_page": active_page,
         "page_links": [
             {
@@ -775,6 +854,10 @@ def render_home(request: Request, status_code: int = 200, **extra: object):
         extra["error"] = _translate_request(request, str(extra["error"]))
     if isinstance(extra.get("success"), str):
         extra["success"] = _translate_request(request, str(extra["success"]))
+    if isinstance(extra.get("field_errors"), dict):
+        extra["field_errors"] = {
+            key: _translate_request(request, str(message)) for key, message in extra["field_errors"].items()
+        }
     return templates.TemplateResponse(
         request,
         "index.html",
@@ -818,11 +901,11 @@ def settings_page(request: Request):
 
 def _resolve_share_context(route_set_index: int | None):
     """Return the cached optimization payload plus the chosen trip result to share."""
-    optimization = get_cached_optimization_result()
+    optimization = current_plan()
     if optimization is None:
         computed = run_optimization()
         cache_optimization_result(computed)
-        optimization = get_cached_optimization_result()
+        optimization = current_plan()
     if optimization is None or not optimization.get("trip_results"):
         return None, None, None
     trip_results = optimization["trip_results"]
@@ -839,57 +922,107 @@ def _resolve_share_context(route_set_index: int | None):
     return optimization, chosen_trip, route_set_index
 
 
-def _build_share_summary(chosen_trip: dict[str, object], optimization: dict[str, object], destination: dict[str, object] | None) -> str:
-    """Build a concise text summary suitable for WhatsApp sharing."""
-    lines = [
-        f"Carpool plan: {chosen_trip['driver_set_name']}",
-        f"Destination: {destination['name']}" if destination else "Destination: not set",
-        f"Fitness: {chosen_trip['fitness']:.4f}",
-        f"Distance: {chosen_trip['total_distance_km']:.2f} km",
-        f"Estimated cost: EUR {chosen_trip['total_cost_eur']:.2f}",
-        "",
-        "Routes:",
-    ]
+def _build_share_summary(chosen_trip: dict[str, object], optimization: dict[str, object], destination: dict[str, object] | None, language: str = "en") -> str:
+    """Build the message for the group chat: who rides with whom, and when."""
+    t = partial(translate, language)
     participants = optimization["participants"]
+    lines = [t("Carpool to {place}", place=destination["name"]) if destination else t("Carpool plan")]
+    if destination and destination.get("target_arrival_time"):
+        lines.append(t("Arrival: {time}", time=destination["target_arrival_time"]))
     for assignment in chosen_trip["assignments"]:
-        driver_name = participants[assignment["driver_index"]]["name"]
-        passenger_names = [participants[index]["name"] for index in assignment["passenger_indices"]]
-        rider_text = ", ".join(passenger_names) if passenger_names else "solo drive"
+        driver = participants[assignment["driver_index"]]["name"]
+        departure = assignment.get("outbound_departure_time")
+        lines.append("")
         lines.append(
-            f"- {driver_name}: {rider_text} | {assignment['route_distance_km']:.1f} km | EUR {assignment['route_cost_eur']:.2f}"
+            t("{name} drives, leaves at {time}", name=driver, time=departure) if departure else t("{name} drives", name=driver)
         )
-        if assignment.get("outbound_departure_time"):
-            lines.append(f"  departs {assignment['outbound_departure_time']}")
+        for order, passenger_index in enumerate(assignment["passenger_indices"]):
+            schedule = assignment.get("pickup_schedule") or []
+            stop = schedule[order] if order < len(schedule) else participants[passenger_index]["name"]
+            lines.append(f"- {stop}")
+        if not assignment["passenger_indices"]:
+            lines.append("- " + t("no passengers"))
+        if chosen_trip.get("food_stop") and assignment.get("food_stop_time"):
+            lines.append(
+                t(
+                    "Food stop at {time}: {place}",
+                    time=assignment["food_stop_time"],
+                    place=chosen_trip["food_stop"]["name"],
+                )
+            )
         if assignment.get("destination_arrival_time"):
-            lines.append(f"  arrives {assignment['destination_arrival_time']}")
-        for stop in assignment.get("pickup_schedule", []):
-            lines.append(f"  {stop}")
-    if chosen_trip.get("meetup_instructions"):
-        lines.extend(["", "Meetup instructions:"])
-        for instruction in chosen_trip["meetup_instructions"]:
-            lines.append(f"- {instruction}")
+            lines.append(t("Arrives around {time}", time=assignment["destination_arrival_time"]))
+    left_out = [participants[index]["name"] for index in chosen_trip.get("unassigned_passenger_indices") or []]
+    if left_out:
+        lines.extend(["", t("Still without a seat: {names}", names=", ".join(left_out))])
+    meetups = chosen_trip.get("meetup_pickup_locations") or {}
+    if meetups:
+        lines.extend(["", t("Meetup points:")])
+        lines.extend(f"- {participants[int(index)]['name']}: {place['name']}" for index, place in meetups.items())
+    lines.append("")
+    lines.append(
+        t(
+            "Total: {km} km, about EUR {cost} for fuel and tolls",
+            km=f"{chosen_trip['total_distance_km']:.0f}",
+            cost=f"{chosen_trip['total_cost_eur']:.2f}",
+        )
+    )
     return "\n".join(lines)
 
 
-def _build_driver_messages(chosen_trip: dict[str, object], optimization: dict[str, object], destination: dict[str, object] | None) -> list[dict[str, str]]:
+def _build_driver_messages(chosen_trip: dict[str, object], optimization: dict[str, object], destination: dict[str, object] | None, language: str = "en") -> list[dict[str, str]]:
     """One short WhatsApp-ready message per driver: who to pick up, when, where to."""
+    t = partial(translate, language)
     participants = optimization["participants"]
-    destination_name = destination["name"] if destination else "the destination"
+    destination_name = destination["name"] if destination else t("the destination")
     messages = []
     for assignment in chosen_trip["assignments"]:
         driver = participants[assignment["driver_index"]]["name"]
         riders = [participants[index]["name"] for index in assignment["passenger_indices"]]
-        lines = [f"{driver}, you drive to {destination_name}."]
-        lines.append("Pick up: " + (", ".join(riders) if riders else "nobody, you go solo."))
-        for stop in assignment.get("pickup_schedule", []):
-            lines.append(f"  {stop}")
+        lines = [t("{name}, you drive to {place}.", name=driver, place=destination_name)]
         if assignment.get("outbound_departure_time"):
-            lines.append(f"Leave at {assignment['outbound_departure_time']}.")
+            lines.append(t("Leave at {time}.", time=assignment["outbound_departure_time"]))
+        stops = assignment.get("pickup_schedule") or []
+        if not riders:
+            lines.append(t("Nobody to pick up, you go solo."))
+        elif stops:
+            lines.append(t("Pick up: {names}", names="").rstrip())
+            lines.extend(f"  {stop}" for stop in stops)
+        else:
+            lines.append(t("Pick up: {names}", names=", ".join(riders)))
+        if chosen_trip.get("food_stop") and assignment.get("food_stop_time"):
+            lines.append(
+                t(
+                    "Food stop at {time}: {place}",
+                    time=assignment["food_stop_time"],
+                    place=chosen_trip["food_stop"]["name"],
+                )
+            )
         if assignment.get("destination_arrival_time"):
-            lines.append(f"Arrive around {assignment['destination_arrival_time']}.")
-        lines.append(f"About {assignment['route_distance_km']:.0f} km, EUR {assignment['cost_per_person_eur']:.2f} per person.")
+            lines.append(t("Arrive around {time}.", time=assignment["destination_arrival_time"]))
+        lines.append(
+            t(
+                "About {km} km, EUR {cost} per person.",
+                km=f"{assignment['route_distance_km']:.0f}",
+                cost=f"{assignment['cost_per_person_eur']:.2f}",
+            )
+        )
+        preview = "\n".join(lines)  # the page has a button for the route, so it skips the long link
+        links = maps_links(chosen_trip, assignment, participants, destination)
+        if len(links) == 1:
+            lines.append(t("Route: {url}", url=links[0]))
+        for part, link in enumerate(links if len(links) > 1 else [], start=1):
+            lines.append(t("Route, part {part} of {parts}: {url}", part=part, parts=len(links), url=link))
         text = "\n".join(lines)
-        messages.append({"driver": driver, "text": text, "whatsapp_url": f"https://wa.me/?text={quote(text)}"})
+        messages.append(
+            {
+                "driver": driver,
+                "text": text,
+                "preview": preview,
+                "maps_links": links,
+                "whatsapp_url": f"https://wa.me/?text={quote(text)}",
+            }
+        )
     return messages
 
 
@@ -898,7 +1031,7 @@ def _render_app_page(request: Request, page: str):
     flash = request.query_params.get("flash", "")
     scroll_target = request.query_params.get("scroll", "")
     wants_results = page in {"home", "plan"}
-    optimization = get_cached_optimization_result() if wants_results else None
+    optimization = current_plan() if wants_results else None
     # The optimization payload carries scores and driver sets too, so it also
     # feeds the Driver Selection panel; fall back to the selection-only cache.
     selection = optimization or (get_cached_selection_result() if wants_results else None)
@@ -906,14 +1039,22 @@ def _render_app_page(request: Request, page: str):
     if active_tab not in {tab["slug"] for tab in WORKSPACE_TABS}:
         active_tab = "people"
     driver_messages: list[dict[str, str]] = []
-    share_plan_name = ""
+    share_plan_title = ""
+    group_message = ""
     share_route_set_index = 0
-    if page == "share" and get_cached_optimization_result() is not None:
+    guest_plan_state = "hidden"
+    if page == "share" and current_plan() is not None:
         shared_optimization, chosen_trip, chosen_index = _resolve_share_context(None)
         if chosen_trip is not None:
-            driver_messages = _build_driver_messages(chosen_trip, shared_optimization, get_destination())
-            share_plan_name = str(chosen_trip["driver_set_name"])
+            driver_messages = _build_driver_messages(chosen_trip, shared_optimization, get_destination(), _get_request_language(request))
+            share_plan_title = plan_title(chosen_trip, shared_optimization["participants"])
+            group_message = _build_share_summary(chosen_trip, shared_optimization, get_destination(), _get_request_language(request))
             share_route_set_index = chosen_index
+            guest_plan_state = guest_plan_status()
+            invites, guest_base_url = list_trip_invites(), _guest_base_url(request)
+            if guest_plan_state == "current" and len(invites) == 1 and guest_base_url:
+                link = _build_invite_public_link(str(invites[0]["token"]), guest_base_url)
+                group_message += "\n" + translate(_get_request_language(request), "See your own ride: {url}", url=link)
     return render_home(
         request,
         active_page=page,
@@ -924,8 +1065,10 @@ def _render_app_page(request: Request, page: str):
         active_tab=active_tab,
         workspace_tabs=WORKSPACE_TABS,
         driver_messages=driver_messages,
-        share_plan_name=share_plan_name,
+        share_plan_title=share_plan_title,
+        group_message=group_message,
         share_route_set_index=share_route_set_index,
+        guest_plan_state=guest_plan_state,
         share_postmark_date=date.today().strftime("%d.%m.%Y"),
     )
 
@@ -1016,6 +1159,12 @@ def _build_share_map_svg(map_payload: dict[str, object], chosen_route_set_index:
             svg_parts.append(f'<text x="{pickup_x:.1f}" y="{pickup_y + 5:.1f}" text-anchor="middle" fill="#111827" font-size="14" font-weight="700" font-family="Segoe UI, Tahoma, sans-serif">{pickup_order}</text>')
             svg_parts.append(f'<text x="{pickup_x + 18:.1f}" y="{pickup_y - 10:.1f}" fill="#6a5f50" font-size="13" font-family="Segoe UI, Tahoma, sans-serif">{pickup_name}</text>')
 
+    food_stop = selected.get("food_stop")
+    if food_stop:
+        food_x, food_y = project(float(food_stop["latitude"]), float(food_stop["longitude"]))
+        svg_parts.append(f'<circle cx="{food_x:.1f}" cy="{food_y:.1f}" r="14" fill="#0E7C3F" stroke="#ffffff" stroke-width="3"/>')
+        svg_parts.append(f'<text x="{food_x - 20:.1f}" y="{food_y + 5:.1f}" text-anchor="end" fill="#0E7C3F" font-size="13" font-weight="700" font-family="Segoe UI, Tahoma, sans-serif">{escape(food_stop["name"])}</text>')
+
     if destination:
         destination_x, destination_y = project(float(destination["latitude"]), float(destination["longitude"]))
         destination_name = escape(destination.get("name", "Destination"))
@@ -1025,83 +1174,6 @@ def _build_share_map_svg(map_payload: dict[str, object], chosen_route_set_index:
 
     svg_parts.append('</svg>')
     return "".join(svg_parts)
-
-
-def _build_sandbox_map_payload(sandbox: dict[str, object] | None) -> dict[str, object] | None:
-    """Build a share-style route payload for invite sandbox results."""
-    if not sandbox or not sandbox.get("trip_results"):
-        return None
-    participants = sandbox["participants"]
-    destination = sandbox["destination"]
-    payload: dict[str, object] = {
-        "participants": [
-            {
-                "name": participant.name,
-                "location": {
-                    "name": participant.location.name,
-                    "latitude": participant.location.latitude,
-                    "longitude": participant.location.longitude,
-                },
-            }
-            for participant in participants
-        ],
-        "destination": {
-            "name": destination.name,
-            "latitude": destination.latitude,
-            "longitude": destination.longitude,
-        },
-        "route_sets": [],
-    }
-    palette = ["#0E7C3F", "#0B4F9C", "#7A4A22", "#C8102E", "#2A2D31", "#F2C230"]
-    best_result = sandbox["best_result"]
-    for trip_index, trip_result in enumerate(sandbox["trip_results"]):
-        route_set_routes = []
-        total_duration = 0.0
-        total_distance = 0.0
-        for index, assignment in enumerate(trip_result.assignments):
-            driver = participants[assignment.driver_index]
-            stops = [driver.location]
-            pickup_markers = []
-            for order, passenger_index in enumerate(assignment.passenger_indices, start=1):
-                passenger = participants[passenger_index]
-                stops.append(passenger.location)
-                pickup_markers.append(
-                    {
-                        "order": order,
-                        "name": passenger.name,
-                        "latitude": passenger.location.latitude,
-                        "longitude": passenger.location.longitude,
-                    }
-                )
-            stops.append(destination)
-            preview = build_route_preview(stops)
-            total_distance += preview["distance_km"]
-            if preview["duration_min"] is not None:
-                total_duration += preview["duration_min"]
-            route_set_routes.append(
-                {
-                    "driver_name": driver.name,
-                    "passenger_names": [participants[passenger_index].name for passenger_index in assignment.passenger_indices],
-                    "geometry": preview["geometry"],
-                    "distance_km": preview["distance_km"],
-                    "duration_min": preview["duration_min"],
-                    "color": palette[index % len(palette)],
-                    "pickup_markers": pickup_markers,
-                }
-            )
-        payload["route_sets"].append(
-            {
-                "route_set_index": trip_index,
-                "driver_set_name": trip_result.driver_set_name,
-                "selected": trip_result.driver_set_name == getattr(best_result, "driver_set_name", ""),
-                "fitness": trip_result.fitness,
-                "total_distance_km": total_distance,
-                "total_duration_min": total_duration if any(route["duration_min"] is not None for route in route_set_routes) else None,
-                "total_time_window_violation_min": trip_result.total_time_window_violation_min,
-                "routes": route_set_routes,
-            }
-        )
-    return payload
 
 
 def _build_share_basemap_tiles(
@@ -1197,7 +1269,7 @@ def _fetch_tile_data_uri(tile_x: int, tile_y: int, zoom: int) -> str | None:
         return None
     tile_x = tile_x % max_tile
     url = f"https://tile.openstreetmap.org/{zoom}/{tile_x}/{tile_y}.png"
-    request = UrlRequest(url, headers={"User-Agent": "DMProjectLocalApp/0.1 (personal local planner)"})
+    request = UrlRequest(url, headers={"User-Agent": user_agent()})
     try:
         with urlopen(request, timeout=6) as response:  # pragma: no cover - network path
             content = response.read()
@@ -1220,145 +1292,17 @@ def parse_optional_time(raw_value: str) -> str | None:
     return normalize_time_text(raw_value)
 
 
-def _invite_preview_metrics(invite: dict[str, object], responses: list[dict[str, object]], current_response: dict[str, object], mode: str) -> dict[str, object]:
-    """Build a lightweight sandbox summary for a guest preview page."""
-    guest_location = Location("Guest", float(current_response["latitude"]), float(current_response["longitude"]))
-    destination_location = Location("Destination", float(invite["destination_latitude"]), float(invite["destination_longitude"]))
-    direct_distance_km = haversine_distance(guest_location, destination_location)
-    direct_duration_min = (direct_distance_km / max(ESTIMATED_AVERAGE_SPEED_KMH, 1.0)) * 60.0
-    other_responses = [response for response in responses if response["response_token"] != current_response["response_token"]]
-    active_driver_count = 0
-    if mode == "driver" and current_response.get("has_car"):
-        active_driver_count += 1
-    for response in other_responses:
-        if response.get("has_car") and response.get("role_tag") != "prefers_passenger":
-            active_driver_count += 1
-    if mode == "driver":
-        nearby_people = sorted(
-            (
-                {
-                    "name": response["name"],
-                    "distance_km": haversine_distance(
-                        guest_location,
-                        Location("Other", float(response["latitude"]), float(response["longitude"])),
-                    ),
-                }
-                for response in other_responses
-            ),
-            key=lambda item: item["distance_km"],
-        )[:3]
-    else:
-        nearby_people = sorted(
-            (
-                {
-                    "name": response["name"],
-                    "distance_km": haversine_distance(
-                        guest_location,
-                        Location("Other", float(response["latitude"]), float(response["longitude"])),
-                    ),
-                }
-                for response in other_responses
-                if response.get("has_car") and response.get("role_tag") != "prefers_passenger"
-            ),
-            key=lambda item: item["distance_km"],
-        )[:3]
-    return {
-        "mode": mode,
-        "direct_distance_km": direct_distance_km,
-        "direct_duration_min": direct_duration_min,
-        "active_driver_count": active_driver_count,
-        "submitted_count": len(responses),
-        "nearby_people": nearby_people,
-        "seats_if_driving": max(int(current_response.get("total_seats") or 0) - 1, 0) if current_response.get("has_car") else 0,
-    }
+def _build_invite_message(invite: dict[str, object], public_link: str) -> str:
+    """Text a guest receives with the link, so the chat shows what it is about."""
+    arrival = f", {invite['target_arrival_time']}" if invite.get("target_arrival_time") else ""
+    return f"{invite['trip_name']}: {invite['destination_name']}{arrival}\n{public_link}"
 
 
-def _normalize_guest_preview_mode(current_response: dict[str, object], requested_mode: str) -> str:
-    """Pick a safe preview mode for the current guest."""
-    if requested_mode == "driver" and current_response.get("has_car"):
-        return "driver"
-    if requested_mode == "passenger":
-        return "passenger"
-    return "driver" if current_response.get("has_car") and current_response.get("role_tag") != "prefers_passenger" else "passenger"
-
-
-def _build_invite_sandbox_participants(
-    invite: dict[str, object],
-    responses: list[dict[str, object]],
-    current_response: dict[str, object],
-    mode: str,
-) -> tuple[list[Participant], Location]:
-    """Translate guest responses into a transient domain state for sandbox optimization."""
-    sandbox_participants: list[Participant] = []
-    current_token = str(current_response["response_token"])
-    for response in responses:
-        is_current = str(response["response_token"]) == current_token
-        has_car = bool(response.get("has_car"))
-        if is_current and mode == "passenger":
-            effective_has_car = False
-        elif is_current and mode == "driver":
-            effective_has_car = has_car
-        else:
-            effective_has_car = has_car and response.get("role_tag") != "prefers_passenger"
-
-        car = None
-        if effective_has_car:
-            fuel_type = str(response.get("fuel_type") or "gasoline")
-            vehicle_type = str(response.get("vehicle_type") or "car")
-            total_seats = int(response.get("total_seats") or 0)
-            if vehicle_type == "motorbike":
-                # Rows saved before the seat cap existed may carry more.
-                total_seats = min(total_seats, 2)
-            if total_seats >= 2:
-                car = Car(
-                    fuel_type=fuel_type,
-                    consumption_l_per_100km=float(
-                        response.get("consumption_l_per_100km")
-                        or FUEL_TYPE_DEFAULT_CONSUMPTION.get(fuel_type, 7.0)
-                    ),
-                    total_seats=total_seats,
-                    vehicle_type=vehicle_type,
-                )
-
-        sandbox_participants.append(
-            Participant(
-                name=str(response["name"]),
-                location=Location(
-                    str(response.get("location_name") or response["name"]),
-                    float(response["latitude"]),
-                    float(response["longitude"]),
-                ),
-                car=car,
-                habit_score=0.0,
-                outbound_earliest_time_min=time_text_to_minutes(response.get("outbound_earliest_time")),
-                outbound_latest_time_min=time_text_to_minutes(response.get("outbound_latest_time")),
-                return_earliest_time_min=time_text_to_minutes(response.get("return_earliest_time")),
-                return_latest_time_min=time_text_to_minutes(response.get("return_latest_time")),
-            )
-        )
-
-    destination = Location(
-        str(invite["destination_name"]),
-        float(invite["destination_latitude"]),
-        float(invite["destination_longitude"]),
-        target_arrival_time_min=time_text_to_minutes(invite.get("target_arrival_time")),
-    )
-    return sandbox_participants, destination
-
-
-def _build_invite_sandbox_view(
-    invite: dict[str, object],
-    responses: list[dict[str, object]],
-    current_response: dict[str, object],
-    mode: str,
-) -> tuple[dict[str, object] | None, str | None]:
-    """Run a guest-only optimization sandbox without touching the live workspace."""
-    try:
-        participants, destination = _build_invite_sandbox_participants(invite, responses, current_response, mode)
-        sandbox = run_sandbox_optimization(participants, destination, plan_preference="efficiency")
-        return sandbox, None
-    except ValueError as error:
-        return None, str(error)
+def _guest_base_url(request: Request) -> str:
+    """Return the address guest links start with, or an empty string when none is set."""
+    if is_hosted():
+        return public_base_url(request)
+    return str(get_app_settings().get("sharing", {}).get("guest_public_base_url", ""))
 
 
 def _build_invite_public_link(token: str, public_base_url: str | None) -> str:
@@ -1375,7 +1319,7 @@ def invite_qr_code(invite_id: int, request: Request):
     invite = get_trip_invite(invite_id)
     if invite is None:
         return PlainTextResponse("Invite not found.", status_code=404)
-    guest_public_base_url = get_app_settings().get("sharing", {}).get("guest_public_base_url", "")
+    guest_public_base_url = _guest_base_url(request)
     link = _build_invite_public_link(
         str(invite["token"]),
         guest_public_base_url or str(request.base_url).rstrip("/"),
@@ -1449,6 +1393,7 @@ def create_or_update_participant(
 ):
     """Save a participant from the web form."""
     LOG_INFO(f"save participant request — name={name!r}, id={participant_id!r}")
+    submitted = dict(locals())
     field_errors: dict[str, str] = {}
 
     def _participant_form_error():
@@ -1461,13 +1406,13 @@ def create_or_update_participant(
             request,
             status_code=400,
             error="Please fix the participant form errors.",
-            field_errors={
-                key: _translate_request(request, message) for key, message in field_errors.items()
-            },
+            field_errors=field_errors,
             editing_participant=get_participant(int(participant_id))
             if participant_id.strip().isdigit()
             else None,
-            scroll_target="participants-panel",
+            # Show what was typed, not the stored row, so one wrong field does not cost the rest.
+            participant_form={key: value for key, value in submitted.items() if key != "request"},
+            scroll_target="participant-form-panel",
         )
 
     try:
@@ -1549,6 +1494,8 @@ def create_or_update_participant(
         field_errors["outbound_time"] = "Outbound earliest time must be before outbound latest time."
     if return_earliest_value and return_latest_value and return_earliest_value > return_latest_value:
         field_errors["return_time"] = "Return earliest time must be before return latest time."
+    if is_hosted() and not participant_id.strip() and len(list_participants()) >= MAX_PEOPLE_PER_TRIP:
+        field_errors["name"] = "This trip is full."
     if field_errors:
         return _participant_form_error()
 
@@ -1975,6 +1922,53 @@ def remove_ride_together_rule(request: Request, rule_index: int):
     return _redirect_to_page(request, page="plan", scroll="planner-ride-together-rules")
 
 
+@app.post("/food-stop")
+def add_food_stop(request: Request, kind: str = Form(""), minutes: int = Form(30)):
+    """Add one shared food stop to the recommended plan."""
+    try:
+        choose_food_stop(kind, minutes)
+        error = None
+    except ValueError as problem:
+        error = str(problem)
+    except FoodLookupUnavailable:
+        error = "Food stops are unavailable right now. Try again in a minute."
+    if error:
+        plan = current_plan()
+        return render_home(
+            request,
+            status_code=400,
+            error=error,
+            selection=plan,
+            optimization=plan,
+            scroll_target="optimization-results-section" if plan else "destination-panel",
+        )
+    return _redirect_to_page(request, page="plan", flash="food-stop-added", scroll="optimization-results-section")
+
+
+@app.post("/food-stop/remove")
+def delete_food_stop(request: Request):
+    """Return to the plan without a food stop."""
+    remove_food_stop()
+    return _redirect_to_page(request, page="plan", flash="food-stop-removed", scroll="optimization-results-section")
+
+
+@app.post("/share/guests")
+def share_with_guests(request: Request):
+    """Show every guest their ride, or refresh it after the plan changed."""
+    try:
+        share_plan_with_guests()
+    except ValueError as error:
+        return render_home(request, status_code=400, error=str(error), scroll_target="guest-invites-panel")
+    return _redirect_to_page(request, page="share", flash="guest-plan-shared", scroll="guest-plan-panel")
+
+
+@app.post("/share/guests/hide")
+def hide_from_guests(request: Request):
+    """Stop showing the plan to guests."""
+    hide_plan_from_guests()
+    return _redirect_to_page(request, page="share", flash="guest-plan-hidden", scroll="guest-plan-panel")
+
+
 @app.post("/invites")
 def create_invite(request: Request, trip_name: str = Form(""), deadline_at: str = Form(""), notes: str = Form("")):
     """Create a guest intake invite for the current destination."""
@@ -1998,7 +1992,7 @@ def review_invite(request: Request, invite_id: int):
     if invite is None:
         return HTMLResponse(_translate_request(request, "Invite not found."), status_code=404)
     responses = list_trip_responses(invite_id)
-    guest_public_base_url = get_app_settings().get("sharing", {}).get("guest_public_base_url", "")
+    guest_public_base_url = _guest_base_url(request)
     invite_link = _build_invite_public_link(str(invite["token"]), guest_public_base_url or str(request.base_url).rstrip("/"))
     return templates.TemplateResponse(
         request,
@@ -2233,6 +2227,8 @@ def submit_invite_form(
             status_code=400,
         )
     is_update = bool(response_token.strip())
+    if is_hosted() and get_trip_response_by_token(response_token.strip()) is None and len(list_trip_responses(int(invite["id"]))) >= MAX_PEOPLE_PER_TRIP:
+        return HTMLResponse(_translate_request(request, "This trip is full."), status_code=400)
     response = save_trip_response(
         invite_id=int(invite["id"]),
         response_token=response_token.strip() or None,
@@ -2270,45 +2266,19 @@ def submit_invite_form(
         ),
     )
     _queue_guest_submission_notification(request, invite, name.strip(), is_update=is_update)
-    return RedirectResponse(f"/invite/{token}/preview?response_token={response['response_token']}", status_code=303)
+    return RedirectResponse(f"/invite/{token}/preview?response_token={response['response_token']}&saved=1", status_code=303)
 
 
 @app.get("/invite/{token}/preview", response_class=HTMLResponse)
-def invite_preview(request: Request, token: str, response_token: str, mode: str = "submitted", route_set_index: int | None = None):
-    """Render a guest sandbox preview with a real invite-only optimization run."""
+def invite_preview(request: Request, token: str, response_token: str):
+    """Show one guest their own reply and, once the organizer shares the plan, their ride."""
     invite = get_trip_invite_by_token(token)
     if invite is None:
         return HTMLResponse(_translate_request(request, "Invite not found."), status_code=404)
     response_data = get_trip_response_by_token(response_token)
     if response_data is None or int(response_data["invite_id"]) != int(invite["id"]):
         return HTMLResponse(_translate_request(request, "Response not found."), status_code=404)
-    sandbox_mode = _normalize_guest_preview_mode(response_data, mode)
     responses = list_trip_responses(int(invite["id"]))
-    preview = _invite_preview_metrics(invite, responses, response_data, sandbox_mode)
-    sandbox, sandbox_error = _build_invite_sandbox_view(invite, responses, response_data, sandbox_mode)
-    sandbox_map_payload = _build_sandbox_map_payload(sandbox)
-    chosen_route_set_index = 0
-    selected_route_set = None
-    selected_trip = None
-    share_map_svg = None
-    if sandbox and sandbox_map_payload and sandbox.get("trip_results"):
-        if route_set_index is not None and 0 <= route_set_index < len(sandbox["trip_results"]):
-            chosen_route_set_index = route_set_index
-        else:
-            chosen_route_set_index = next(
-                (
-                    index
-                    for index, trip in enumerate(sandbox["trip_results"])
-                    if trip.driver_set_name == getattr(sandbox.get("best_result"), "driver_set_name", "")
-                ),
-                0,
-            )
-        selected_trip = sandbox["trip_results"][chosen_route_set_index]
-        selected_route_set = next(
-            (route_set for route_set in sandbox_map_payload.get("route_sets", []) if route_set.get("route_set_index") == chosen_route_set_index),
-            sandbox_map_payload.get("route_sets", [None])[0] if sandbox_map_payload.get("route_sets") else None,
-        )
-        share_map_svg = _build_share_map_svg(sandbox_map_payload, chosen_route_set_index)
     return templates.TemplateResponse(
         request,
         "invite_preview.html",
@@ -2316,16 +2286,10 @@ def invite_preview(request: Request, token: str, response_token: str, mode: str 
             request,
             invite=invite,
             response_data=response_data,
-            responses=responses,
-            preview=preview,
-            sandbox_mode=sandbox_mode,
-            sandbox=sandbox,
-            sandbox_error=sandbox_error,
-            sandbox_map_payload=sandbox_map_payload,
-            chosen_route_set_index=chosen_route_set_index,
-            selected_route_set=selected_route_set,
-            selected_trip=selected_trip,
-            share_map_svg=share_map_svg,
+            ride=ride_for_response(response_data),
+            reply_count=len(responses),
+            driver_count=sum(1 for response in responses if response["has_car"]),
+            saved=request.query_params.get("saved") == "1",
         ),
     )
 
@@ -2462,7 +2426,7 @@ async def import_workspace(request: Request, backup_file: UploadFile = File(...)
             request,
             status_code=400,
             error=str(error) or "Workspace import failed.",
-            scroll_target="destination-panel",
+            scroll_target="trip-file-panel",
         )
     LOG_INFO(f"workspace import restored {result}")
     return _redirect_to_page(request, page="plan", flash="workspace-imported", scroll="participants-panel")
@@ -2478,9 +2442,9 @@ def share_current_plan(request: Request, download: bool = False, route_set_index
         return HTMLResponse(str(error), status_code=400)
     if optimization is None or chosen_trip is None or chosen_index is None:
         return HTMLResponse(_translate_request(request, "No optimized plan is available yet."), status_code=400)
-    map_payload = build_map_payload(include_routes=True)
+    map_payload = add_food_stop_to_map(build_map_payload(include_routes=True), optimization)
     destination = get_destination()
-    share_summary = _build_share_summary(chosen_trip, optimization, destination)
+    share_summary = _build_share_summary(chosen_trip, optimization, destination, _get_request_language(request))
     share_map_svg = _build_share_map_svg(map_payload, chosen_index)
     selected_route_set = next(
         (route_set for route_set in map_payload.get("route_sets", []) if route_set.get("route_set_index") == chosen_index),
@@ -2536,11 +2500,72 @@ async def import_participants(
     return render_home(request, success=f"Imported {result['count']} participants from CSV.")
 
 
+@app.post("/participants/paste")
+def add_pasted_participants(request: Request, people: str = Form("")):
+    """Add several people from "name, address, car 5" lines, keeping the lines that need a fix."""
+    parsed, problems = parse_pasted_people(people)
+    LOG_INFO(f"adding pasted people — {len(parsed)} readable lines, {len(problems)} problems")
+    existing = list_participants()
+    known_names = {str(participant["name"]).strip().lower() for participant in existing}
+    added = 0
+    for person in parsed:
+        if person["name"].lower() in known_names:
+            problems.append((person["line"], "This name is already in the list."))
+            continue
+        if is_hosted() and len(existing) + added >= MAX_PEOPLE_PER_TRIP:
+            problems.append((person["line"], "This trip is full."))
+            continue
+        try:
+            location = resolve_location_input(
+                name="",
+                address_text=person["address_text"],
+                latitude=None,
+                longitude=None,
+                fallback_name=person["name"],
+            )
+        except ValueError as error:
+            problems.append((person["line"], str(error)))
+            continue
+        added += 1
+        known_names.add(person["name"].lower())
+        save_participant(
+            participant_id=None,
+            name=person["name"],
+            address_text=location["address_text"],
+            location_name=location["name"],
+            latitude=location["latitude"],
+            longitude=location["longitude"],
+            has_car=person["has_car"],
+            vehicle_type=person["vehicle_type"],
+            fuel_type="gasoline" if person["has_car"] else None,
+            consumption_l_per_100km=FUEL_TYPE_DEFAULT_CONSUMPTION["gasoline"] if person["has_car"] else None,
+            total_seats=person["total_seats"],
+            habit_score=0.0,
+            priority_rank=len(existing) + added,
+        )
+    typed_lines = [line.strip() for line in people.splitlines()]
+    problems.sort(key=lambda problem: typed_lines.index(problem[0]))
+    if not problems and added:
+        return _redirect_to_page(request, page="plan", flash="people-added", scroll="participants-panel")
+    return render_home(
+        request,
+        status_code=400,
+        success=_translate_request(request, "Added: {count}.", count=added) if added else None,
+        error="Some lines need a fix. They are still in the box." if problems else "Write one person per line first.",
+        paste_text="\n".join(line for line, _ in problems),
+        paste_problems=[
+            {"line": line, "message": _translate_request(request, message)} for line, message in problems
+        ],
+        scroll_target="paste-people",
+    )
+
+
 @app.get("/api/map-data")
 def map_data(optimize: bool = False):
     """Return participants, destination, and optional route geometry for the map."""
     LOG_DEBUG(f"map data requested — optimize={optimize}")
-    return JSONResponse(build_map_payload(include_routes=optimize))
+    payload = build_map_payload(include_routes=optimize)
+    return JSONResponse(add_food_stop_to_map(payload, current_plan()) if optimize else payload)
 
 
 @app.get("/api/reverse-geocode")
@@ -2577,3 +2602,7 @@ async def route_food_endpoint(request: Request):
     except FoodLookupUnavailable:
         return JSONResponse({"error": "unavailable", "results": []})
     return JSONResponse({"results": results})
+
+
+# Added last so it wraps every other middleware: they all read the visitor's trip.
+app.add_middleware(HostedTripMiddleware)

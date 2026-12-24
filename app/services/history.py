@@ -8,8 +8,9 @@ from typing import Any
 
 from core.logging_config import LOG_INFO
 from app.database import execute, fetch_all, fetch_one
-from app.services.common import current_workspace_snapshot, get_cached_optimization_result, serialize_optimization
+from app.services.common import current_workspace_snapshot, serialize_optimization
 from app.services.planner import run_optimization
+from app.services.rides import current_plan
 
 
 def save_trip_history(
@@ -17,7 +18,7 @@ def save_trip_history(
 ) -> None:
     """Persist the current optimization result and workspace snapshot."""
     LOG_INFO(f"saving trip to history — '{trip_name}'")
-    optimization = get_cached_optimization_result()
+    optimization = current_plan()
     if optimization is None:
         optimization = serialize_optimization(run_optimization())
     execute(

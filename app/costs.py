@@ -12,14 +12,14 @@ from typing import Any
 from urllib.request import Request, urlopen
 
 from core.logging_config import LOG_INFO, LOG_DEBUG
-from app.database import get_setting, set_setting
+from app.database import get_setting, set_setting, trip_database
+from app.hosting import user_agent
 from core.config import COST_PER_KM
 from core.models import Car
 
 
 logger = logging.getLogger(__name__)
 MIMIT_PRICE_URL = "https://www.mimit.gov.it/images/exportCSV/prezzo_alle_8.csv"
-USER_AGENT = "DMProjectLocalApp/0.1 (personal local planner)"
 FUEL_PRICE_CACHE_KEY = "live_fuel_price_cache"
 FUEL_PRICE_CACHE_HOURS = 12
 FUEL_PRICE_FALLBACK_CACHE_HOURS = 6
@@ -51,7 +51,12 @@ FUEL_EXPECTED_SERVICE_MODE = {
 
 def get_live_fuel_prices() -> dict[str, float]:
     """Return cached prices only; syncing is handled separately from optimization."""
-    cached = get_setting(FUEL_PRICE_CACHE_KEY, None)
+    # Fuel prices are the same for everyone, so hosted trips read the shared copy.
+    token = trip_database.set(None)
+    try:
+        cached = get_setting(FUEL_PRICE_CACHE_KEY, None)
+    finally:
+        trip_database.reset(token)
     if isinstance(cached, dict):
         refreshed_at = cached.get("refreshed_at")
         prices = cached.get("prices")
@@ -164,7 +169,7 @@ def estimate_toll_cost(
 
 def _fetch_mimit_prices() -> dict[str, float]:
     """Download and aggregate the latest official Italian fuel prices from MIMIT."""
-    request = Request(MIMIT_PRICE_URL, headers={"User-Agent": USER_AGENT})
+    request = Request(MIMIT_PRICE_URL, headers={"User-Agent": user_agent()})
     with urlopen(request, timeout=20) as response:  # pragma: no cover - network path
         raw_text = response.read().decode("utf-8-sig", errors="replace")
     reader = _build_mimit_reader(raw_text)

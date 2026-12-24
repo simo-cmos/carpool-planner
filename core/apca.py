@@ -25,7 +25,7 @@ from core.logging_config import LOG_INFO, LOG_DEBUG
 from core.models import (
     Participant, Location, RouteAssignment, TripResult,
 )
-from core.utils import haversine_distance
+from core.utils import excess_ride_minutes, haversine_distance
 from core.config import (
     APCA_NUM_ANTS, APCA_NUM_ITERATIONS,
     APCA_ALPHA, APCA_BETA, APCA_RHO,
@@ -82,6 +82,7 @@ class APCAAlgorithm:
         road_duration_matrix_min: Optional[List[List[float]]] = None,
         plan_preference: str = "efficiency",
         solver: str = DEFAULT_SOLVER,
+        comfort_km_per_minute: float = 0.0,
     ):
         self.participants = participants
         self.solver = solver if solver in SOLVER_CHOICES else DEFAULT_SOLVER
@@ -118,6 +119,9 @@ class APCAAlgorithm:
             if plan_preference in {"balanced_load", "detour_aware"}
             else "efficiency"
         )
+        # km charged per minute anybody rides beyond a fair allowance; 0 optimises km alone.
+        self.comfort_km_per_minute = max(comfort_km_per_minute, 0.0)
+        self._excess_ride_cache: Dict[Tuple[int, Tuple[int, ...]], float] = {}
         self._route_time_cache: Dict[Tuple[int, Tuple[int, ...]], dict] = {}
         self._order_cache: Dict[Tuple[int, Tuple[int, ...]], List[int]] = {}
 
@@ -436,12 +440,17 @@ class APCAAlgorithm:
                 - (0.22 * relative_duration_penalty)
             )
 
+        comfort_penalty = 0.0
+        if self.comfort_km_per_minute:
+            excess = sum(self._excess_ride_minutes(d, assignment[d]) for d in range(self.m))
+            comfort_penalty = self.comfort_km_per_minute * excess / max(self.reference_total_distance, 1.0)
         return (
             total_matched
             - penalty
             - ride_together_penalty
             - distance_penalty
             - time_window_penalty
+            - comfort_penalty
         )
 
     def _route_distance(self, d: int, passengers: List[int]) -> float:
@@ -710,6 +719,23 @@ class APCAAlgorithm:
         }
         self._route_time_cache[cache_key] = analysis
         return analysis
+
+    def _excess_ride_minutes(self, d: int, passengers: List[int]) -> float:
+        """Total minutes the people in one car ride beyond a fair allowance over their direct drive."""
+        cache_key = (d, tuple(passengers))
+        if cache_key not in self._excess_ride_cache:
+            nodes = [d] + [self.m + passenger for passenger in passengers]
+            following = nodes[1:] + [self.dest_node]
+            excess = remaining = 0.0
+            for position in range(len(nodes) - 1, -1, -1):
+                remaining += self._leg_duration_minutes(nodes[position], following[position])
+                excess += excess_ride_minutes(
+                    remaining, self._leg_duration_minutes(nodes[position], self.dest_node)
+                )
+                if position:
+                    remaining += self.pickup_stop_minutes
+            self._excess_ride_cache[cache_key] = excess
+        return self._excess_ride_cache[cache_key]
 
     def _pickup_order_penalty(self, passengers: List[int]) -> float:
         """Apply a soft penalty when a same-car pickup precedence rule is reversed."""

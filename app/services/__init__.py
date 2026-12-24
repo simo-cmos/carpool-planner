@@ -61,12 +61,26 @@ from app.services.participants import (
     get_participant,
     import_participants_csv,
     list_participants,
+    parse_pasted_people,
     reorder_participants,
     save_participant,
     set_participant_trip_active,
 )
 from app.services.meetup_spots import delete_meetup_spot, get_meetup_spot, list_saved_meetup_spots, save_meetup_spot
-from app.services.planner import build_map_payload, run_driver_selection, run_optimization, run_sandbox_optimization
+from app.services.planner import build_map_payload, run_driver_selection, run_optimization
+from app.services.rides import (
+    FOOD_STOP_MINUTES,
+    add_food_stop_to_map,
+    choose_food_stop,
+    current_plan,
+    food_vote_tally,
+    guest_plan_status,
+    hide_plan_from_guests,
+    maps_links,
+    remove_food_stop,
+    ride_for_response,
+    share_plan_with_guests,
+)
 from app.services.settings import SOLVER_CATALOG, get_app_settings, save_app_settings, save_public_access_url, save_public_access_urls
 from app.services.workspace import export_workspace_backup, import_workspace_backup
 
@@ -125,6 +139,7 @@ __all__ = [
     "get_trip_history_entry",
     "get_workspace_backup",
     "import_participants_csv",
+    "parse_pasted_people",
     "import_all_trip_responses",
     "import_trip_response",
     "load_invite_session_into_workspace",
@@ -143,7 +158,17 @@ __all__ = [
     "restore_trip_history_entry",
     "run_driver_selection",
     "run_optimization",
-    "run_sandbox_optimization",
+    "FOOD_STOP_MINUTES",
+    "add_food_stop_to_map",
+    "choose_food_stop",
+    "current_plan",
+    "food_vote_tally",
+    "guest_plan_status",
+    "hide_plan_from_guests",
+    "maps_links",
+    "remove_food_stop",
+    "ride_for_response",
+    "share_plan_with_guests",
     "save_app_settings",
     "save_public_access_url",
     "save_public_access_urls",

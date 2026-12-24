@@ -14,9 +14,9 @@
                 <div class="guest-invite-hero-top">
                     {% include "_language_selector.html" %}
                     <div class="guest-invite-hero-copy">
-                        <p class="eyebrow">{{ t("Guest Invites") }}</p>
+                        <p class="eyebrow">{{ t("You are invited") }}</p>
                         <h1>{{ invite.trip_name }}</h1>
-                        <p class="lede">{{ t("Share your trip details for this invite.") }}</p>
+                        <p class="lede">{{ t("Tell us where you start from. It takes about a minute.") }}</p>
                     </div>
                 </div>
                 <div class="guest-invite-hero-grid">
@@ -38,17 +38,16 @@
                             <strong>{{ invite.deadline_at }}</strong>
                         </article>
                         {% endif %}
-                        <article class="guest-mini-stat">
-                            <span>{{ t("Pickup plan") }}</span>
-                            <strong>{{ t("Home or meetup") }}</strong>
-                        </article>
                     </div>
                 </div>
             </header>
 
+            {% if not response_data %}
+            <section class="banner success" id="earlier-reply" hidden>{{ t("You already replied from this device.") }} <a href="#">{{ t("See your reply and your ride") }}</a></section>
+            {% endif %}
             {% if field_error %}<section class="banner error">{{ field_error }}</section>{% endif %}
 
-            <div class="guest-invite-layout">
+            <div class="guest-invite-layout guest-single">
                 <form method="post" action="/invite/{{ invite.token }}" class="guest-invite-form" id="guest-invite-form">
                     <input type="hidden" name="response_token" value="{{ response_data.response_token if response_data else '' }}">
 
@@ -56,55 +55,77 @@
                         <div class="guest-form-section-head">
                             <span class="guest-step-badge">1</span>
                             <div>
-                                <h2>{{ t("Your details") }}</h2>
-                                <p class="muted">{{ t("Start with the basics the organizer needs to place you on the route.") }}</p>
+                                <h2>{{ t("Who and where") }}</h2>
+                                <p class="muted">{{ t("Your pickup point. A street or a landmark is enough.") }}</p>
                             </div>
                         </div>
                         <div class="guest-form-grid guest-form-grid-primary">
-                            <label>
+                            <label class="guest-form-span-2">
                                 <span>{{ t("Name") }}</span>
-                                <input name="name" required value="{{ response_data.name if response_data else '' }}" placeholder="{{ t('Your full name') }}">
-                            </label>
-                            <label>
-                                <span>{{ t("Location Name") }}</span>
-                                <input name="location_name" value="{{ response_data.location_name if response_data else '' }}" placeholder="{{ t('Home, office, campus gate...') }}">
+                                <input name="name" required autocomplete="name" value="{{ response_data.name if response_data else '' }}" placeholder="{{ t('Your full name') }}">
                             </label>
                             <label class="guest-form-span-2">
                                 <span>{{ t("Address") }}</span>
-                                <input name="address_text" value="{{ response_data.address_text if response_data else '' }}" placeholder="{{ t('Street, town, or parking area') }}">
+                                <input name="address_text" autocomplete="street-address" value="{{ (response_data.address_text or '') if response_data else '' }}" placeholder="{{ t('Street, town, or parking area') }}">
                             </label>
                             <div class="guest-form-span-2 inline-actions">
+                                <button type="button" class="secondary" id="check-address">{{ t("Check address") }}</button>
                                 <button type="button" class="secondary" id="use-my-location">{{ t("Use my location") }}</button>
-                                <span class="muted" id="use-my-location-status" aria-live="polite"></span>
                             </div>
+                            <div class="guest-form-span-2 address-matches" id="address-matches" hidden></div>
+                            <span class="muted guest-form-span-2" id="use-my-location-status" aria-live="polite"></span>
                         </div>
-                        <details class="guest-advanced-toggle">
-                            <summary>{{ t("Add exact map coordinates") }}</summary>
-                            <div class="guest-form-grid guest-form-grid-compact">
-                                <label><span>{{ t("Latitude") }}</span><input name="latitude" type="number" step="any" value="{{ response_data.latitude if response_data else '' }}"></label>
-                                <label><span>{{ t("Longitude") }}</span><input name="longitude" type="number" step="any" value="{{ response_data.longitude if response_data else '' }}"></label>
-                            </div>
-                        </details>
+                    </section>
+
+                    <section class="panel guest-form-section guest-drive-section">
+                        <div class="guest-form-section-head">
+                            <span class="guest-step-badge">2</span>
+                            <div><h2>{{ t("Can you drive?") }}</h2></div>
+                        </div>
+                        <div class="guest-choice-strip">
+                            <label class="food-vote-option"><input type="radio" name="has_car" value="false" {% if not response_data or not response_data.has_car %}checked{% endif %}><span>{{ t("I need a ride") }}</span></label>
+                            <label class="food-vote-option"><input type="radio" name="has_car" value="true" {% if response_data and response_data.has_car %}checked{% endif %}><span>{{ t("I can drive (car or motorbike)") }}</span></label>
+                        </div>
+                        <div class="guest-form-grid guest-form-grid-primary guest-driver-only">
+                            <label><span>{{ t("Vehicle") }}</span><select name="vehicle_type">{% for value, label in vehicle_types.items() %}<option value="{{ value }}" {% if response_data and response_data.vehicle_type == value %}selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select></label>
+                            <label><span>{{ t("Seats, driver included") }}</span><input name="total_seats" type="number" min="2" max="9" value="{{ (response_data.total_seats or '') if response_data else 5 }}"></label>
+                            <label><span>{{ t("Driving preference") }}</span><select name="role_tag"><option value="standard" {% if not response_data or response_data.role_tag == 'standard' %}selected{% endif %}>{{ t("Okay either way") }}</option><option value="always_driver" {% if response_data and response_data.role_tag == 'always_driver' %}selected{% endif %}>{{ t("Prefer to drive") }}</option><option value="prefers_passenger" {% if response_data and response_data.role_tag == 'prefers_passenger' %}selected{% endif %}>{{ t("Prefer to ride") }}</option></select></label>
+                            <label><span>{{ t("Fuel type") }}</span><select name="fuel_type">{% for fuel_type in ['gasoline', 'diesel', 'lpg', 'methane', 'electric'] %}<option value="{{ fuel_type }}" {% if response_data and response_data.fuel_type == fuel_type %}selected{% endif %}>{{ fuel_type }}</option>{% endfor %}</select></label>
+                        </div>
                     </section>
 
                     <section class="panel guest-form-section">
                         <div class="guest-form-section-head">
-                            <span class="guest-step-badge">2</span>
+                            <span class="guest-step-badge">3</span>
                             <div>
-                                <h2>{{ t("Pickup choice") }}</h2>
-                                <p class="muted">{{ t("Choose whether the driver should collect you at home or at a shared meetup point.") }}</p>
+                                <h2>{{ t("Food stop vote") }}</h2>
+                                <p class="muted">{{ t("Optional and fun: vote for a pit stop along the way. The organizer sees the tally.") }}</p>
                             </div>
                         </div>
-                        <div class="guest-choice-strip" aria-hidden="true">
-                            <div class="guest-choice-card">
-                                <strong>{{ t("Home pickup") }}</strong>
-                                <span>{{ t("Best when you want a direct pickup.") }}</span>
-                            </div>
-                            <div class="guest-choice-card">
-                                <strong>{{ t("Meetup pickup") }}</strong>
-                                <span>{{ t("Great for park-and-ride areas, free parking, and EV chargers.") }}</span>
-                            </div>
+                        <div class="food-vote-grid">
+                            {% for vote_value, vote_label in food_stop_options.items() %}
+                            <label class="food-vote-option">
+                                <input type="radio" name="food_stop_vote" value="{{ vote_value }}" {% if response_data and response_data.food_stop_vote == vote_value %}checked{% endif %}>
+                                <span>{{ vote_label if vote_value != 'no_stop' else '🚗 ' + t("No stop, drive straight") }}</span>
+                            </label>
+                            {% endfor %}
                         </div>
+                    </section>
+
+                    <details class="panel collapsible guest-form-section" {% if field_error or (response_data and (response_data.pickup_mode == 'meetup' or response_data.outbound_earliest_time or response_data.outbound_latest_time or response_data.return_earliest_time or response_data.return_latest_time)) %}open{% endif %}>
+                        <summary>{{ t("Times, pickup spot and other details (optional)") }}</summary>
+                        <div class="panel-body guest-optional">
+                        <div>
+                            <h3>{{ t("Timing") }}</h3>
+                            <p class="muted">{{ t("Only if you cannot leave or return at any time.") }}</p>
+                        </div>
+                        <div class="guest-form-grid guest-form-grid-primary">
+                            <label><span>{{ t("Outbound earliest") }}</span><input name="outbound_earliest_time" type="time" value="{{ response_data.outbound_earliest_time if response_data else '' }}"></label>
+                            <label><span>{{ t("Outbound latest") }}</span><input name="outbound_latest_time" type="time" value="{{ response_data.outbound_latest_time if response_data else '' }}"></label>
+                            <label><span>{{ t("Return earliest") }}</span><input name="return_earliest_time" type="time" value="{{ response_data.return_earliest_time if response_data else '' }}"></label>
+                            <label><span>{{ t("Return latest") }}</span><input name="return_latest_time" type="time" value="{{ response_data.return_latest_time if response_data else '' }}"></label>
+                        </div>
+                        <h3>{{ t("Pickup choice") }}</h3>
                         <div class="guest-form-grid guest-form-grid-primary">
                             <label class="guest-form-span-2">
                                 <span>{{ t("Pickup plan") }}</span>
@@ -153,59 +174,22 @@
                                 </div>
                             </details>
                         </div>
-                    </section>
-
-                    <section class="panel guest-form-section">
-                        <div class="guest-form-section-head">
-                            <span class="guest-step-badge">3</span>
-                            <div>
-                                <h2>{{ t("Driving setup") }}</h2>
-                                <p class="muted">{{ t("Tell the organizer whether you can drive and what your car setup looks like.") }}</p>
-                            </div>
-                        </div>
-                        <div class="guest-form-grid guest-form-grid-primary">
-                            <label><span>{{ t("Driving preference") }}</span><select name="role_tag"><option value="standard" {% if not response_data or response_data.role_tag == 'standard' %}selected{% endif %}>{{ t("Okay either way") }}</option><option value="always_driver" {% if response_data and response_data.role_tag == 'always_driver' %}selected{% endif %}>{{ t("Prefer to drive") }}</option><option value="prefers_passenger" {% if response_data and response_data.role_tag == 'prefers_passenger' %}selected{% endif %}>{{ t("Prefer to ride") }}</option></select></label>
-                            <label class="checkbox compact-checkbox guest-checkbox-card"><input name="has_car" type="checkbox" value="true" {% if response_data and response_data.has_car %}checked{% endif %}><span>{{ t("I can drive (car or motorbike)") }}</span></label>
-                            <label><span>{{ t("Vehicle") }}</span><select name="vehicle_type">{% for value, label in vehicle_types.items() %}<option value="{{ value }}" {% if response_data and response_data.vehicle_type == value %}selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select></label>
-                            <label><span>{{ t("Fuel type") }}</span><select name="fuel_type">{% for fuel_type in ['gasoline', 'diesel', 'lpg', 'methane', 'electric'] %}<option value="{{ fuel_type }}" {% if response_data and response_data.fuel_type == fuel_type %}selected{% endif %}>{{ fuel_type }}</option>{% endfor %}</select></label>
-                            <label><span>{{ t("Total seats") }}</span><input name="total_seats" type="number" min="2" value="{{ response_data.total_seats if response_data else '' }}"></label>
+                        <div class="guest-form-grid guest-form-grid-primary guest-driver-only">
                             <label><span>{{ t("Consumption (L/100km)") }}</span><input name="consumption_l_per_100km" type="number" step="any" value="{{ response_data.consumption_l_per_100km if response_data else '' }}"></label>
                         </div>
-                    </section>
-
-                    <section class="panel guest-form-section">
-                        <div class="guest-form-section-head">
-                            <span class="guest-step-badge">4</span>
-                            <div>
-                                <h2>{{ t("Timing") }}</h2>
-                                <p class="muted">{{ t("Share your time window so the planner can avoid impossible pickups.") }}</p>
+                        <label>
+                            <span>{{ t("Location Name") }}</span>
+                            <input name="location_name" value="{{ (response_data.location_name or '') if response_data else '' }}" placeholder="{{ t('Home, office, campus gate...') }}">
+                        </label>
+                        <details class="guest-advanced-toggle">
+                            <summary>{{ t("Add exact map coordinates") }}</summary>
+                            <div class="guest-form-grid guest-form-grid-compact">
+                                <label><span>{{ t("Latitude") }}</span><input name="latitude" type="number" step="any" value="{{ response_data.latitude if response_data else '' }}"></label>
+                                <label><span>{{ t("Longitude") }}</span><input name="longitude" type="number" step="any" value="{{ response_data.longitude if response_data else '' }}"></label>
                             </div>
+                        </details>
                         </div>
-                        <div class="guest-form-grid guest-form-grid-primary">
-                            <label><span>{{ t("Outbound earliest") }}</span><input name="outbound_earliest_time" type="time" value="{{ response_data.outbound_earliest_time if response_data else '' }}"></label>
-                            <label><span>{{ t("Outbound latest") }}</span><input name="outbound_latest_time" type="time" value="{{ response_data.outbound_latest_time if response_data else '' }}"></label>
-                            <label><span>{{ t("Return earliest") }}</span><input name="return_earliest_time" type="time" value="{{ response_data.return_earliest_time if response_data else '' }}"></label>
-                            <label><span>{{ t("Return latest") }}</span><input name="return_latest_time" type="time" value="{{ response_data.return_latest_time if response_data else '' }}"></label>
-                        </div>
-                    </section>
-
-                    <section class="panel guest-form-section">
-                        <div class="guest-form-section-head">
-                            <span class="guest-step-badge">5</span>
-                            <div>
-                                <h2>{{ t("Food stop vote") }}</h2>
-                                <p class="muted">{{ t("Optional and fun: vote for a pit stop along the way. The organizer sees the tally.") }}</p>
-                            </div>
-                        </div>
-                        <div class="food-vote-grid">
-                            {% for vote_value, vote_label in food_stop_options.items() %}
-                            <label class="food-vote-option">
-                                <input type="radio" name="food_stop_vote" value="{{ vote_value }}" {% if response_data and response_data.food_stop_vote == vote_value %}checked{% endif %}>
-                                <span>{{ vote_label if vote_value != 'no_stop' else '🚗 ' + t("No stop, drive straight") }}</span>
-                            </label>
-                            {% endfor %}
-                        </div>
-                    </section>
+                    </details>
 
                     <section class="panel guest-submit-panel">
                         <div>
@@ -216,31 +200,24 @@
                     </section>
                 </form>
 
-                <aside class="guest-invite-aside">
-                    <section class="panel guest-side-card">
-                        <p class="eyebrow">{{ t("Quick guide") }}</p>
-                        <h2>{{ t("How this form works") }}</h2>
-                        <ul class="guest-side-list">
-                            <li>{{ t("Share your normal pickup point first, then switch to meetup only if it helps the route.") }}</li>
-                            <li>{{ t("Flexible pickup lets the planner suggest a shared parking or charging stop.") }}</li>
-                            <li>{{ t("Car details matter only if you might drive, but keeping them filled helps compare plans faster.") }}</li>
-                        </ul>
-                    </section>
-                    <section class="panel guest-side-card guest-side-highlight">
-                        <p class="eyebrow">{{ t("Roadtrip vibe") }}</p>
-                        <h2>{{ t("Meetup spots work best for") }}</h2>
-                        <div class="guest-side-tags">
-                            <span>{{ t("Park and ride") }}</span>
-                            <span>{{ t("Free parking") }}</span>
-                            <span>{{ t("EV charging") }}</span>
-                            <span>{{ t("Easy rendezvous") }}</span>
-                        </div>
-                    </section>
-                </aside>
             </div>
         </div>
+        {% with hosted_guest = true %}{% include "_hosted_notice.html" %}{% endwith %}
     </main>
     <script>
+        (function () {
+            const banner = document.getElementById("earlier-reply");
+            if (!banner) return;
+            let reply = null;
+            try {
+                reply = localStorage.getItem({{ ("dm-reply-" ~ invite.token)|tojson }});
+            } catch (_error) {
+                /* storage is blocked: the form still works */
+            }
+            if (!reply) return;
+            banner.querySelector("a").href = {{ ("/invite/" ~ invite.token ~ "/preview?response_token=")|tojson }} + encodeURIComponent(reply);
+            banner.hidden = false;
+        }());
         (function () {
             const pickupModeSelect = document.getElementById("pickup-mode-select");
             const meetupFields = document.getElementById("meetup-fields");
@@ -305,6 +282,56 @@
             const addressInput = document.querySelector('input[name="address_text"]');
             const latitudeInput = document.querySelector('input[name="latitude"]');
             const longitudeInput = document.querySelector('input[name="longitude"]');
+            const checkButton = document.getElementById("check-address");
+            const matches = document.getElementById("address-matches");
+            const vehicleSelect = document.querySelector('select[name="vehicle_type"]');
+            const seatsInput = document.querySelector('input[name="total_seats"]');
+
+            // Coordinates win over the address on the server, so retyping must drop the old pin.
+            addressInput.addEventListener("input", () => {
+                latitudeInput.value = "";
+                longitudeInput.value = "";
+                matches.hidden = true;
+                setStatus("");
+            });
+            vehicleSelect.addEventListener("change", () => {
+                if (vehicleSelect.value === "motorbike") seatsInput.value = "2";
+                else if (seatsInput.value === "2") seatsInput.value = "5";
+            });
+            checkButton.addEventListener("click", async () => {
+                const query = addressInput.value.trim();
+                if (query.length < 3) {
+                    addressInput.focus();
+                    return;
+                }
+                checkButton.disabled = true;
+                setStatus({{ t("Searching…")|tojson }});
+                matches.replaceChildren();
+                try {
+                    const response = await fetch(`/api/search-address?query=${encodeURIComponent(query)}`);
+                    const results = (await response.json()).results || [];
+                    results.forEach((result) => {
+                        const option = document.createElement("button");
+                        option.type = "button";
+                        option.className = "secondary";
+                        option.textContent = result.display_name;
+                        option.addEventListener("click", () => {
+                            addressInput.value = result.display_name;
+                            latitudeInput.value = Number(result.latitude).toFixed(6);
+                            longitudeInput.value = Number(result.longitude).toFixed(6);
+                            matches.hidden = true;
+                            setStatus({{ t("Location filled in.")|tojson }});
+                        });
+                        matches.appendChild(option);
+                    });
+                    matches.hidden = !results.length;
+                    setStatus(results.length ? {{ t("Pick the right one:")|tojson }} : {{ t("No match. Try adding the town.")|tojson }});
+                } catch (_error) {
+                    setStatus({{ t("No match. Try adding the town.")|tojson }});
+                }
+                checkButton.disabled = false;
+            });
+
             if (!locateButton) return;
             if (!("geolocation" in navigator)) {
                 locateButton.hidden = true;

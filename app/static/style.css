@@ -438,15 +438,10 @@ th {
     letter-spacing: 0.08em;
 }
 
-.participant-table-wrap,
 .table-scroll {
     width: 100%;
     overflow-x: auto;
     padding-bottom: 6px;
-}
-
-.participant-table {
-    min-width: 980px;
 }
 
 .result-card {
@@ -1856,8 +1851,7 @@ th {
     grid-template-columns: 1fr;
 }
 
-/* Grid children default to min-width:auto, so the 980px participant table
-   inflated the whole 440px side column; let them shrink and scroll instead. */
+/* Grid children default to min-width:auto; let wide tables scroll instead of stretching the column. */
 .ws-panel > *,
 .ws-panel .grid > *,
 .ws-panel .results-grid > * {
@@ -1933,58 +1927,6 @@ th {
         right: 0;
         left: auto;
         top: calc(100% + 10px);
-    }
-
-    .participant-table {
-        min-width: 0;
-    }
-
-    .participant-table thead {
-        display: none;
-    }
-
-    .participant-table,
-    .participant-table tbody,
-    .participant-table tr,
-    .participant-table td {
-        display: block;
-        width: 100%;
-    }
-
-    .participant-table tbody {
-        display: grid;
-        gap: 12px;
-    }
-
-    .participant-table tr {
-        padding: 14px;
-        border: 2px solid var(--line);
-        border-radius: var(--radius);
-        background: var(--paper);
-    }
-
-    .participant-table td {
-        border: none;
-        padding: 8px 0;
-    }
-
-    .participant-table td::before {
-        content: attr(data-label);
-        display: block;
-        margin-bottom: 4px;
-        color: var(--muted);
-        font-size: 0.78rem;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-    }
-
-    .participant-table .reorder-cell::before,
-    .participant-table .order-cell::before {
-        margin-bottom: 6px;
-    }
-
-    .participant-table .inline-actions {
-        margin-top: 0;
     }
 
     .guest-invite-hero,
@@ -2181,6 +2123,8 @@ th {
 
 /* Letters: airmail border, a stamp and a postmark in the corner. */
 .letter { position: relative; padding-right: 118px; border: 4px solid transparent; border-image: repeating-linear-gradient(-45deg, var(--sign-red) 0 10px, var(--paper) 10px 20px, var(--sign-blue) 20px 30px, var(--paper) 30px 40px) 4; }
+/* The buttons sit below the stamp, so they can use the full width. */
+.letter .inline-actions { margin-right: -104px; }
 .letter .stamp { position: absolute; top: 8px; right: 10px; font-size: 56px; line-height: 0; color: var(--sign-green); }
 .letter .postmark {
     position: absolute; top: 22px; right: 46px;
@@ -2291,3 +2235,81 @@ body.show-help :is(h2, h3, summary, p, strong)[title]::after {
     color: var(--muted);
     font-weight: 700;
 }
+
+/* ---- People, plan and guest flows (2026-12-24) ---- */
+.form-wide { grid-column: 1 / -1; }
+.drive-toggle { padding-top: 0; }
+/* Car fields appear only once "Can drive" is on. */
+.participants-form:has([name="has_car"]:not(:checked)) .driver-only,
+.guest-invite-form:has([name="has_car"][value="false"]:checked) .guest-driver-only { display: none; }
+.advanced-fields h4 { margin: 16px 0 8px; }
+.advanced-fields[open] { display: grid; gap: 12px; }
+
+.people-list { display: grid; }
+.person-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 0;
+    border-top: 2px solid var(--line);
+}
+.person-row:first-child { border-top: 0; }
+.person-main { display: grid; gap: 4px; min-width: 0; flex: 1 1 180px; }
+.person-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 0.86rem; }
+.person-place { font-size: 0.92rem; overflow-wrap: anywhere; }
+.person-main > .muted { font-size: 0.86rem; }
+.person-actions { display: flex; gap: 6px; align-items: center; }
+.person-actions button,
+.person-actions .button-link { padding: 8px 10px; font-size: 0.86rem; min-height: 40px; }
+.person-actions .person-delete { background: transparent; border-color: transparent; color: var(--muted); min-width: 40px; }
+.person-actions .person-delete:hover { color: var(--danger); }
+
+.map-options { align-self: end; }
+.map-options > summary { cursor: pointer; padding: 12px 4px; }
+.map-options[open] { flex-basis: 100%; }
+.map-options-body { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: flex-end; }
+
+.button-wide { width: 100%; }
+.other-plans > summary { cursor: pointer; padding: 14px 0; }
+.invite-link { overflow-wrap: anywhere; }
+.driver-message .pre-wrap { overflow-wrap: anywhere; }
+
+.guest-single { grid-template-columns: minmax(0, 720px); justify-content: center; }
+.guest-optional { display: grid; gap: 16px; }
+.guest-optional h3 { margin: 0; }
+.address-matches { display: grid; gap: 8px; }
+.address-matches button { text-align: left; font-weight: 500; }
+
+@media (max-width: 920px) {
+    /* On a phone: map, then the tabs you work in, then the map's own controls. */
+    .workspace-map { display: contents; }
+    .workspace-map .planner-map { order: 1; }
+    .workspace-side { order: 2; }
+    .workspace-map .map-toolbar { order: 3; }
+    .workspace-map .legend,
+    .workspace-map .map-summary,
+    .workspace-map .route-toggles { order: 4; }
+    .workspace-map .map-heading { display: none; }
+    .map-options-body { flex-direction: column; align-items: stretch; }
+    .guest-choice-strip { grid-template-columns: 1fr; }
+}
+
+/* Leaflet stacks its markers at z-index 600; keep them inside the map, below the phone nav. */
+.planner-map { isolation: isolate; }
+
+.search-field { display: flex; gap: 8px; align-items: stretch; }
+.search-field input { flex: 1 1 auto; min-width: 0; }
+.search-field button { flex: none; }
+.trip-file-actions { display: grid; gap: 16px; justify-items: start; }
+/* An address with its Search button needs the full row to stay readable. */
+.participants-form .autocomplete-field:has(.search-field),
+.participants-form label:has(#participant-name),
+#destination-form label:has(#destination-name),
+#destination-form .autocomplete-field { grid-column: 1 / -1; }
+
+.food-stop { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.food-stop p { margin: 0; }
+.food-stop-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.food-stop-fields label { flex: 1 1 150px; }

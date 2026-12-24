@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from app.i18n import TRANSLATIONS
+from app.main import FLASH_MESSAGES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_DIRS = (REPO_ROOT / "app", REPO_ROOT / "core")
@@ -57,6 +58,13 @@ class SourceHygieneTests(unittest.TestCase):
         for path in sorted(TEMPLATE_DIR.rglob("*.html")):
             text = path.read_text(encoding="utf-8")
             keys.update(match.group(2) for match in T_CALL_PATTERN.finditer(text))
+        # The messages people send are built in main.py through the same t("...") helper,
+        # and flash messages and service errors are translated when the page renders.
+        main_source = (REPO_ROOT / "app" / "main.py").read_text(encoding="utf-8")
+        keys.update(match.group(2) for match in T_CALL_PATTERN.finditer(main_source))
+        keys.update(FLASH_MESSAGES.values())
+        for path in sorted((REPO_ROOT / "app" / "services").glob("*.py")):
+            keys.update(re.findall(r'ValueError\(\s*"([A-Z][^"\\]+)"\s*\)', path.read_text(encoding="utf-8")))
         for language in ("it", "fr", "es"):
             translations = TRANSLATIONS[language]
             missing = sorted(key for key in keys if key not in translations)

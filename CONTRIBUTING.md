@@ -23,7 +23,7 @@ Run the tests:
 python -m unittest discover -s tests
 ```
 
-All 127 should pass. CI runs the same command on Python 3.11 and 3.12.
+All of them should pass. CI runs the same command on Python 3.11 and 3.12.
 
 ## Layout
 

@@ -62,10 +62,10 @@
                     <span class="muted">{{ t("Outbound") }} {{ response.outbound_earliest_time or t("flex") }} - {{ response.outbound_latest_time or t("flex") }} · {{ t("Return") }} {{ response.return_earliest_time or t("flex") }} - {{ response.return_latest_time or t("flex") }} · {% if response.pickup_flexible %}{{ t("Flexible pickup") }}{% else %}{{ t("Fixed pickup") }}{% endif %}</span>
                     <div class="inline-actions">
                         <a class="button-link secondary-link" href="/invite/{{ invite.token }}/preview?response_token={{ response.response_token }}" target="_blank" rel="noopener">{{ t("Open preview") }}</a>
-                        {% if response.imported_participant_id %}
+                        {% if response.status == 'imported' %}
                         <span class="badge">{{ t("Imported") }}</span>
                         {% else %}
-                        <form method="post" action="/invites/{{ invite.id }}/responses/{{ response.id }}/import"><button type="submit">{{ t("Import into trip") }}</button></form>
+                        <form method="post" action="/invites/{{ invite.id }}/responses/{{ response.id }}/import"><button type="submit">{{ t("Update in trip") if response.status == 'changed' else t("Import into trip") }}</button></form>
                         {% endif %}
                     </div>
                 </article>

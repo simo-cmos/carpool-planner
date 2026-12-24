@@ -59,7 +59,9 @@ self.addEventListener("fetch", (event) => {
         event.respondWith(
             fetch(request)
                 .then((response) => {
-                    if (response.ok) {
+                    // The hosted app marks trip pages no-store: they must not outlive the trip.
+                    const mayKeep = !(response.headers.get("Cache-Control") || "").includes("no-store");
+                    if (response.ok && mayKeep) {
                         const copy = response.clone();
                         caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
                     }

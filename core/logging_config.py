@@ -39,6 +39,11 @@ _debug_enabled: bool = False
 _initialized: bool = False
 
 
+def _is_hosted() -> bool:
+    """Hosted installs log no trip details: messages here carry names and addresses."""
+    return os.environ.get("DMPROJECT_HOSTED", "").strip().lower() in {"1", "true", "yes"}
+
+
 # ---------------------------------------------------------------------------
 # Initialisation
 # ---------------------------------------------------------------------------
@@ -57,7 +62,7 @@ def init_logging(*, force_debug: bool = False) -> None:
         flags or environment variables.
     """
     global _logger, _debug_enabled, _initialized
-    if _initialized:
+    if _initialized or _is_hosted():
         return
     _initialized = True
 
@@ -135,6 +140,8 @@ def LOG_INFO(message: str) -> None:          # noqa: N802 — intentional upperc
 
         2026-03-28 14:05:12.345  INFO   app/main.py  on_startup — server started
     """
+    if _is_hosted():
+        return
     if _logger is None:
         init_logging()
     filename, function = _caller_context()
@@ -147,6 +154,8 @@ def LOG_DEBUG(message: str) -> None:         # noqa: N802 — intentional upperc
 
     Same automatic context as :func:`LOG_INFO`.
     """
+    if _is_hosted():
+        return
     if _logger is None:
         init_logging()
     if not _debug_enabled:

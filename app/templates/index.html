@@ -46,6 +46,7 @@
             <span class="rail-sign rail-sign-brown"><svg class="pic"><use href="#pic-coffee"/></svg></span>
         </aside>
 
+        {% include "_hosted_notice.html" %}
         {% if error %}<section class="banner error">{{ error }}</section>{% endif %}
         {% if success %}<section class="banner success">{{ success }}</section>{% endif %}
 
@@ -71,7 +72,7 @@
                 {% elif is_settings %}
                 <li>{{ t("Map & planning holds the defaults most people touch: map centre, meetup pooling, notifications.") }}</li>
                 <li>{{ t("Advanced optimizer picks the route algorithm and its knobs; the defaults are fine.") }}</li>
-                <li>{{ t("Set an organizer password before sharing the admin link.") }}</li>
+                {% if not hosted %}<li>{{ t("Set an organizer password before sharing the admin link.") }}</li>{% endif %}
                 {% endif %}
             </ul>
             <p class="muted">{{ t("The blue i in the top bar turns these hints on and off.") }}</p>
@@ -111,6 +112,9 @@
             {% else %}
             <a class="button-link button-big" href="{{ next_action.href }}">{{ t(next_action.label) }}</a>
             {% endif %}
+            {% if not onboarding.has_destination and not onboarding.has_participants %}
+            <a href="/trips">{{ t("Or open a trip file you saved earlier") }}</a>
+            {% endif %}
             {% if not onboarding_complete %}
             <div class="checklist">
                 <span class="{{ 'done' if onboarding.has_destination else '' }}">{{ t("Set a destination") }}</span>
@@ -149,9 +153,8 @@
         {% if is_plan and optimization and optimization.best_result %}
         <section class="panel pinned-summary">
             <strong>{{ t("Recommended plan:") }}</strong>
-            <span>{{ optimization.best_result.driver_set_name }}</span>
-            <span>Fitness {{ '%.3f'|format(optimization.best_result.fitness) }}</span>
-            <span>{{ '%.1f'|format(optimization.best_result.total_distance_km) }} km</span>
+            <span>{{ plan_title(optimization.best_result, optimization.participants) }}</span>
+            <span>{{ '%.0f'|format(optimization.best_result.total_distance_km) }} km</span>
             <span>EUR {{ '%.2f'|format(optimization.best_result.total_cost_eur) }}</span>
         </section>
         {% endif %}
@@ -164,14 +167,19 @@
                 </div>
                 <div class="map-toolbar">
                     <div class="search-box">
-                        <label><span>{{ t("Search Address") }}</span><input id="map-search" type="text" placeholder="{{ t('Search for an address or place') }}"></label>
+                        <label><span>{{ t("Search Address") }}</span><span class="search-field"><input id="map-search" type="text" placeholder="{{ t('Search for an address or place') }}"><button type="button" class="secondary" data-search-for="map-search">{{ t("Search") }}</button></span></label>
                         <div id="search-results" class="search-results"></div>
                     </div>
                     <label><span>{{ t("Map Click Target") }}</span><select id="map-target"><option value="destination">{{ t("Destination") }}</option><option value="participant">{{ t("Participant form") }}</option><option value="meetup">{{ t("Meetup spot") }}</option></select></label>
+                    <label><span class="eyebrow service-eyebrow">Area di servizio</span><span>{{ t("Food Along Route") }}</span><select id="food-mode"><option value="off">{{ t("Off") }}</option><option value="kebab">Kebab</option><option value="kfc">KFC</option><option value="mcdonalds">McDonald's</option><option value="burger_king">Burger King</option><option value="pizza">Pizza</option><option value="cafe">{{ t("Coffee") }}</option><option value="all">{{ t("All food stops") }}</option></select></label>
+                    <details class="map-options">
+                        <summary>{{ t("Map options") }}</summary>
+                        <div class="map-options-body">
                     <label><span>{{ t("Fit View") }}</span><select id="fit-mode"><option value="all">{{ t("All markers") }}</option><option value="destination">{{ t("Destination only") }}</option><option value="route">{{ t("Best route") }}</option></select></label>
                     <label><span>{{ t("Route Option") }}</span><select id="route-set-select"><option value="best">{{ t("Best plan") }}</option></select></label>
-                    <label><span class="eyebrow service-eyebrow">Area di servizio</span><span>{{ t("Food Along Route") }}</span><select id="food-mode"><option value="off">{{ t("Off") }}</option><option value="kebab">Kebab</option><option value="kfc">KFC</option><option value="mcdonalds">McDonald's</option><option value="burger_king">Burger King</option><option value="pizza">Pizza</option><option value="cafe">{{ t("Coffee") }}</option><option value="all">{{ t("All food stops") }}</option></select></label>
-                    <button id="refresh-map" type="button">{{ t("Refresh routes") }}</button>
+                    <button class="secondary" id="refresh-map" type="button">{{ t("Refresh routes") }}</button>
+                        </div>
+                    </details>
                     <span id="food-overlay-status" class="muted food-overlay-status badge-service" aria-live="polite"></span>
                 </div>
                 <div id="planner-map" class="planner-map"></div>
@@ -202,60 +210,117 @@
                         {% endif %}
                     </section>
                     {% endif %}
-                    <details class="panel collapsible allow-floating-ui" open>
-                        <summary>{{ t("Participants") }}</summary>
-                        <div class="panel-body">
-                            <div class="grid top-grid">
-                                <section>
-                                    <h3>{{ t("Edit Participant") if editing_participant else t("Quick Add Participant") }}</h3>
-                                    <form method="post" action="/participants" class="form-grid participants-form" id="participants-form">
-                                        <input type="hidden" name="participant_id" value="{{ editing_participant.id if editing_participant else '' }}">
-                                        <label><span>{{ t("Name") }}</span><input id="participant-name" name="name" required value="{{ editing_participant.name if editing_participant else '' }}"></label>
-                                        <label class="autocomplete-field"><span>{{ t("Address") }}</span><input id="participant-address" name="address_text" value="{{ editing_participant.address_text if editing_participant else '' }}" autocomplete="off"><div id="participant-address-results" class="search-results form-search-results"></div></label>
-                                        <label class="checkbox"><input name="has_car" type="checkbox" value="true" {% if editing_participant and editing_participant.has_car %}checked{% endif %}><span>{{ t("Can drive") }}</span></label>
-                                        <label><span>{{ t("Vehicle") }}</span><select name="vehicle_type">{% for value, label in vehicle_types.items() %}<option value="{{ value }}" {% if editing_participant and editing_participant.vehicle_type == value %}selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select></label>
-                                        <label><span>{{ t("Total Seats") }}</span><input name="total_seats" type="number" min="1" value="{{ editing_participant.total_seats if editing_participant else '' }}"></label>
-                                        {% if field_errors.name %}<p class="field-error">{{ field_errors.name }}</p>{% endif %}
-                                        {% if field_errors.location %}<p class="field-error">{{ field_errors.location }}</p>{% endif %}
-                                        {% if field_errors.total_seats %}<p class="field-error">{{ field_errors.total_seats }}</p>{% endif %}
-                                        <details class="advanced-fields" {% if editing_participant %}open{% endif %}>
-                                            <summary>{{ t("Advanced participant details") }}</summary>
-                                            <div class="advanced-grid">
-                                                <label><span>{{ t("Latitude") }}</span><input id="participant-latitude" name="latitude" type="number" step="any" value="{{ editing_participant.latitude if editing_participant else '' }}"></label>
-                                                <label><span>{{ t("Longitude") }}</span><input id="participant-longitude" name="longitude" type="number" step="any" value="{{ editing_participant.longitude if editing_participant else '' }}"></label>
-                                                <label><span>{{ t("Location Name") }}</span><input id="participant-location-name" name="location_name" value="{{ editing_participant.location_name if editing_participant else '' }}"></label>
-                                                <label><span>{{ t("Pickup Plan") }}</span><select name="pickup_mode"><option value="home" {% if not editing_participant or editing_participant.pickup_mode != 'meetup' %}selected{% endif %}>{{ t("Use home location") }}</option><option value="meetup" {% if editing_participant and editing_participant.pickup_mode == 'meetup' %}selected{% endif %}>{{ t("Use meetup spot") }}</option></select></label>
-                                                <label><span>{{ t("Saved Meetup Spot") }}</span><select name="meetup_spot_id"><option value="">{{ t("Select saved spot") }}</option>{% for spot in saved_meetup_spots %}<option value="{{ spot.id }}">{{ spot.name }}{% if spot.has_ev_charging %} · EV{% endif %}</option>{% endfor %}</select></label>
-                                                <label><span>{{ t("Pickup Spot Name") }}</span><input name="pickup_location_name" value="{{ editing_participant.pickup_location_name if editing_participant else '' }}" placeholder="{{ t('Park & Ride Nord') }}"></label>
-                                                <label class="autocomplete-field"><span>{{ t("Pickup Address") }}</span><input name="pickup_address_text" value="{{ editing_participant.pickup_address_text if editing_participant else '' }}" autocomplete="off" placeholder="{{ t('Free parking or charging hub') }}"></label>
-                                                <label><span>{{ t("Pickup Latitude") }}</span><input name="pickup_latitude" type="number" step="any" value="{{ editing_participant.pickup_latitude if editing_participant else '' }}"></label>
-                                                <label><span>{{ t("Pickup Longitude") }}</span><input name="pickup_longitude" type="number" step="any" value="{{ editing_participant.pickup_longitude if editing_participant else '' }}"></label>
-                                                <label><span>{{ t("Habit Score") }}</span><input name="habit_score" type="number" step="any" value="{{ editing_participant.habit_score if editing_participant else '0' }}"></label>
-                                                <label><span>{{ t("Driver Tag") }}</span><select name="role_tag"><option value="standard" {% if not editing_participant or editing_participant.role_tag == 'standard' %}selected{% endif %}>{{ t("Standard") }}</option><option value="always_driver" {% if editing_participant and editing_participant.role_tag == 'always_driver' %}selected{% endif %}>{{ t("Always driver") }}</option><option value="prefers_passenger" {% if editing_participant and editing_participant.role_tag == 'prefers_passenger' %}selected{% endif %}>{{ t("Prefers passenger") }}</option></select></label>
-                                                <label><span>{{ t("Availability") }}</span><select name="availability_tag"><option value="available" {% if not editing_participant or editing_participant.availability_tag == 'available' %}selected{% endif %}>{{ t("Available") }}</option><option value="sometimes_unavailable" {% if editing_participant and editing_participant.availability_tag == 'sometimes_unavailable' %}selected{% endif %}>{{ t("Sometimes unavailable") }}</option><option value="rarely_available" {% if editing_participant and editing_participant.availability_tag == 'rarely_available' %}selected{% endif %}>{{ t("Rarely available") }}</option></select></label>
-                                                <label class="checkbox"><input name="pickup_flexible" type="checkbox" value="true" {% if not editing_participant or editing_participant.pickup_flexible %}checked{% endif %}><span>{{ t("Pickup flexible") }}</span></label>
-                                                <label class="checkbox"><input name="force_drive_alone" type="checkbox" value="true" {% if editing_participant and editing_participant.force_drive_alone %}checked{% endif %}><span>{{ t("Drive alone and stay visible in the plan") }}</span></label>
-                                                <label class="checkbox"><input name="clear_time_preferences" type="checkbox" value="true"><span>{{ t("Clear all time preferences and make fully flexible") }}</span></label>
-                                                <label><span>{{ t("List Order") }}</span><input name="priority_rank" type="number" min="1" value="{{ editing_participant.priority_rank if editing_participant else (participants|length + 1) }}"></label>
-                                                <label><span>{{ t("Fuel Type") }}</span><select name="fuel_type">{% for fuel_type in fuel_types %}<option value="{{ fuel_type }}" {% if editing_participant and editing_participant.fuel_type == fuel_type %}selected{% endif %}>{{ fuel_type }}</option>{% endfor %}</select></label>
-                                                <label><span>{{ t("Consumption (L/100km)") }}</span><input name="consumption_l_per_100km" type="number" step="any" value="{{ editing_participant.consumption_l_per_100km if editing_participant else '' }}" placeholder="{{ t('Auto-filled from fuel type') }}"></label>
-                                                <label><span>{{ t("Outbound earliest") }}</span><input name="outbound_earliest_time" type="time" value="{{ editing_participant.outbound_earliest_time if editing_participant else '' }}"></label>
-                                                <label><span>{{ t("Outbound latest") }}</span><input name="outbound_latest_time" type="time" value="{{ editing_participant.outbound_latest_time if editing_participant else '' }}"></label>
-                                                <label><span>{{ t("Return earliest") }}</span><input name="return_earliest_time" type="time" value="{{ editing_participant.return_earliest_time if editing_participant else '' }}"></label>
-                                                <label><span>{{ t("Return latest") }}</span><input name="return_latest_time" type="time" value="{{ editing_participant.return_latest_time if editing_participant else '' }}"></label>
-                                            </div>
-                                        </details>
-                                        {% if field_errors.outbound_time %}<p class="field-error">{{ field_errors.outbound_time }}</p>{% endif %}
-                                        {% if field_errors.return_time %}<p class="field-error">{{ field_errors.return_time }}</p>{% endif %}
-                                        <div class="inline-actions">
-                                            <button type="submit">{{ t("Update participant") if editing_participant else t("Add participant") }}</button>
-                                            {% if editing_participant %}<a class="button-link secondary-link" href="{{ current_page.path }}">{{ t("Cancel edit") }}</a>{% endif %}
+                    {% set form_values = participant_form or editing_participant %}
+                    <section class="panel" id="participant-form-panel">
+                        <h3>{{ t("Edit Participant") if editing_participant else t("Add someone") }}</h3>
+                        <form method="post" action="/participants" class="form-grid participants-form" id="participants-form">
+                                <input type="hidden" name="participant_id" value="{{ editing_participant.id if editing_participant else '' }}">
+                                    <label><span>{{ t("Name") }}</span><input id="participant-name" name="name" required value="{{ form_values.name if form_values else '' }}"></label>
+                                    <label class="autocomplete-field"><span>{{ t("Address") }}</span><span class="search-field"><input id="participant-address" name="address_text" value="{{ form_values.address_text if form_values else '' }}" autocomplete="off"><button type="button" class="secondary" data-search-for="participant-address">{{ t("Search") }}</button></span><div id="participant-address-results" class="search-results form-search-results"></div></label>
+                                <label class="checkbox form-wide drive-toggle"><input name="has_car" type="checkbox" value="true" {% if form_values and form_values.has_car %}checked{% endif %}><span>{{ t("Can drive") }}</span></label>
+                                    <label class="driver-only"><span>{{ t("Vehicle") }}</span><select name="vehicle_type">{% for value, label in vehicle_types.items() %}<option value="{{ value }}" {% if form_values and form_values.vehicle_type == value %}selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select></label>
+                                    <label class="driver-only"><span>{{ t("Seats, driver included") }}</span><input name="total_seats" type="number" min="1" value="{{ (form_values.total_seats or '') if form_values else 5 }}"></label>
+                                {% for key in ['name', 'location', 'total_seats', 'outbound_time', 'return_time'] %}{% if field_errors[key] %}<p class="field-error form-wide">{{ field_errors[key] }}</p>{% endif %}{% endfor %}
+                                <details class="advanced-fields" {% if field_errors.outbound_time or field_errors.return_time %}open{% endif %}>
+                                    <summary>{{ t("More options: times, pickup spot, car") }}</summary>
+                                    <h4>{{ t("Times") }}</h4>
+                                    <div class="advanced-grid">
+                                    <label><span>{{ t("Outbound earliest") }}</span><input name="outbound_earliest_time" type="time" value="{{ form_values.outbound_earliest_time if form_values else '' }}"></label>
+                                    <label><span>{{ t("Outbound latest") }}</span><input name="outbound_latest_time" type="time" value="{{ form_values.outbound_latest_time if form_values else '' }}"></label>
+                                    <label><span>{{ t("Return earliest") }}</span><input name="return_earliest_time" type="time" value="{{ form_values.return_earliest_time if form_values else '' }}"></label>
+                                    <label><span>{{ t("Return latest") }}</span><input name="return_latest_time" type="time" value="{{ form_values.return_latest_time if form_values else '' }}"></label>
+                                    <label class="checkbox"><input name="clear_time_preferences" type="checkbox" value="true"><span>{{ t("Clear all time preferences and make fully flexible") }}</span></label>
+                                    </div>
+                                    <h4>{{ t("Pickup") }}</h4>
+                                    <div class="advanced-grid">
+                                    <label><span>{{ t("Pickup Plan") }}</span><select name="pickup_mode"><option value="home" {% if not form_values or form_values.pickup_mode != 'meetup' %}selected{% endif %}>{{ t("Use home location") }}</option><option value="meetup" {% if form_values and form_values.pickup_mode == 'meetup' %}selected{% endif %}>{{ t("Use meetup spot") }}</option></select></label>
+                                    <label><span>{{ t("Saved Meetup Spot") }}</span><select name="meetup_spot_id"><option value="">{{ t("Select saved spot") }}</option>{% for spot in saved_meetup_spots %}<option value="{{ spot.id }}">{{ spot.name }}{% if spot.has_ev_charging %} · EV{% endif %}</option>{% endfor %}</select></label>
+                                    <label><span>{{ t("Pickup Spot Name") }}</span><input name="pickup_location_name" value="{{ form_values.pickup_location_name if form_values else '' }}" placeholder="{{ t('Park & Ride Nord') }}"></label>
+                                    <label class="autocomplete-field"><span>{{ t("Pickup Address") }}</span><input name="pickup_address_text" value="{{ form_values.pickup_address_text if form_values else '' }}" autocomplete="off" placeholder="{{ t('Free parking or charging hub') }}"></label>
+                                    <label class="checkbox"><input name="pickup_flexible" type="checkbox" value="true" {% if not form_values or form_values.pickup_flexible %}checked{% endif %}><span>{{ t("Pickup flexible") }}</span></label>
+                                    </div>
+                                    <div class="driver-only">
+                                        <h4>{{ t("Car and driving") }}</h4>
+                                        <div class="advanced-grid">
+                                    <label><span>{{ t("Fuel Type") }}</span><select name="fuel_type">{% for fuel_type in fuel_types %}<option value="{{ fuel_type }}" {% if ((form_values.fuel_type if form_values else '') or 'gasoline') == fuel_type %}selected{% endif %}>{{ fuel_type }}</option>{% endfor %}</select></label>
+                                    <label><span>{{ t("Consumption (L/100km)") }}</span><input name="consumption_l_per_100km" type="number" step="any" value="{{ form_values.consumption_l_per_100km if form_values else '' }}" placeholder="{{ t('Auto-filled from fuel type') }}"></label>
+                                    <label><span>{{ t("Driver Tag") }}</span><select name="role_tag"><option value="standard" {% if not form_values or form_values.role_tag == 'standard' %}selected{% endif %}>{{ t("Standard") }}</option><option value="always_driver" {% if form_values and form_values.role_tag == 'always_driver' %}selected{% endif %}>{{ t("Always driver") }}</option><option value="prefers_passenger" {% if form_values and form_values.role_tag == 'prefers_passenger' %}selected{% endif %}>{{ t("Prefers passenger") }}</option></select></label>
+                                    <label><span>{{ t("Habit Score") }}</span><input name="habit_score" type="number" step="any" value="{{ form_values.habit_score if form_values else '0' }}"></label>
+                                    <label class="checkbox"><input name="force_drive_alone" type="checkbox" value="true" {% if form_values and form_values.force_drive_alone %}checked{% endif %}><span>{{ t("Drive alone and stay visible in the plan") }}</span></label>
                                         </div>
+                                    </div>
+                                    <h4>{{ t("Exact coordinates (advanced)") }}</h4>
+                                    <div class="advanced-grid">
+                                    <label><span>{{ t("Latitude") }}</span><input id="participant-latitude" name="latitude" type="number" step="any" value="{{ form_values.latitude if form_values else '' }}"></label>
+                                    <label><span>{{ t("Longitude") }}</span><input id="participant-longitude" name="longitude" type="number" step="any" value="{{ form_values.longitude if form_values else '' }}"></label>
+                                    <label><span>{{ t("Location Name") }}</span><input id="participant-location-name" name="location_name" value="{{ form_values.location_name if form_values else '' }}"></label>
+                                    <label><span>{{ t("Pickup Latitude") }}</span><input name="pickup_latitude" type="number" step="any" value="{{ form_values.pickup_latitude if form_values else '' }}"></label>
+                                    <label><span>{{ t("Pickup Longitude") }}</span><input name="pickup_longitude" type="number" step="any" value="{{ form_values.pickup_longitude if form_values else '' }}"></label>
+                                    <label><span>{{ t("Availability") }}</span><select name="availability_tag"><option value="available" {% if not form_values or form_values.availability_tag == 'available' %}selected{% endif %}>{{ t("Available") }}</option><option value="sometimes_unavailable" {% if form_values and form_values.availability_tag == 'sometimes_unavailable' %}selected{% endif %}>{{ t("Sometimes unavailable") }}</option><option value="rarely_available" {% if form_values and form_values.availability_tag == 'rarely_available' %}selected{% endif %}>{{ t("Rarely available") }}</option></select></label>
+                                    <label><span>{{ t("List Order") }}</span><input name="priority_rank" type="number" min="1" value="{{ form_values.priority_rank if form_values else (participants|length + 1) }}"></label>
+                                    </div>
+                                </details>
+                                <div class="inline-actions form-wide">
+                                    <button type="submit">{{ t("Update participant") if editing_participant else t("Add participant") }}</button>
+                                    {% if editing_participant %}<a class="button-link secondary-link" href="{{ current_page.path }}">{{ t("Cancel edit") }}</a>{% endif %}
+                                </div>
+                            </form>
+                    </section>
+                    <details class="panel collapsible" id="paste-people"{% if paste_problems %} open{% endif %}>
+                        <summary>{{ t("Paste a whole list") }}</summary>
+                        <div class="panel-body">
+                            {% if paste_problems %}
+                            <ul class="stop-list">
+                                {% for problem in paste_problems %}
+                                <li class="field-error"><strong>{{ problem.line }}</strong> {{ problem.message }}</li>
+                                {% endfor %}
+                            </ul>
+                            {% endif %}
+                            <form method="post" action="/participants/paste" class="stack-form">
+                                <label><span>{{ t("One person per line: name, address, and the car if they drive") }}</span><textarea name="people" rows="6" required placeholder="{{ t('Anna, Via Roma 12, Udine, car 5') }}&#10;{{ t('Luca, Piazza Garibaldi, Treviso') }}">{{ paste_text or '' }}</textarea></label>
+                                <p class="muted">{{ t("Addresses are looked up one per second, so ten people take about ten seconds.") }}</p>
+                                <button type="submit" data-busy="{{ t('Looking up addresses…') }}">{{ t("Add everyone") }}</button>
+                            </form>
+                        </div>
+                    </details>
+                    <section class="panel" id="participants-panel">
+                        <div class="panel-head">
+                            <h3 title="{{ t("Toggle who is in tonight's trip without deleting anyone.") }}">{{ t("Participants") }}</h3>
+                            {% if participants %}<span class="muted">{{ active_participant_count }} / {{ total_participant_count }}</span>{% endif %}
+                        </div>
+                        {% if participants %}
+                        <div class="people-list" id="participant-table-body">
+                            {% for participant in participants %}
+                            <article class="person-row{{ ' inactive-row' if not participant.active_in_trip else '' }}" data-participant-row="{{ participant.id }}" draggable="true">
+                                <div class="person-main">
+                                    <div class="person-head">
+                                        <span class="targa{% if participant.has_car %} targa-driver{% endif %}"><span>{{ participant.name }}</span></span>
+                                        {% if participant.has_car %}<span class="muted">{{ t(vehicle_types[participant.vehicle_type]) }} · {{ participant.fuel_type }} / {{ participant.total_seats }} {{ t('seats') }}</span>{% endif %}
+                                    </div>
+                                    <span class="person-place">{{ participant.address_text or participant.location_name }}</span>
+                                    {% if participant.pickup_mode == 'meetup' and participant.pickup_location_name %}<span class="muted">{{ t("Pickup via") }} {{ participant.pickup_location_name }}</span>{% endif %}
+                                    {% if participant.outbound_earliest_time or participant.outbound_latest_time or participant.return_earliest_time or participant.return_latest_time %}<span class="muted">{{ participant.time_preferences_summary }}</span>{% endif %}
+                                </div>
+                                <div class="person-actions">
+                                    <form method="post" action="/participants/{{ participant.id }}/trip-toggle">
+                                        <input type="hidden" name="active_in_trip" value="{{ 'false' if participant.active_in_trip else 'true' }}">
+                                        <button class="secondary" type="submit" aria-pressed="{{ 'true' if participant.active_in_trip else 'false' }}" title="{{ t("Toggle who is in tonight's trip without deleting anyone.") }}">{{ t('Included') if participant.active_in_trip else t('Parked') }}</button>
                                     </form>
-                                </section>
-                                <section>
-                                    <h3>{{ t("Current Trip & CSV") }}</h3>
-                                    <div class="dataset-tools-grid">
+                                    <a class="button-link secondary-link" href="/participants/{{ participant.id }}/edit" aria-label="{{ t('Edit') }} {{ participant.name }}">{{ t("Edit") }}</a>
+                                    <form method="post" action="/participants/{{ participant.id }}/delete"><button class="person-delete" type="submit" aria-label="{{ t('Delete') }} {{ participant.name }}" data-confirm="{{ t('Delete participant {name}?', name=participant.name) }}">✕</button></form>
+                                </div>
+                            </article>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p class="muted">{{ t("Nobody yet. Add people here, or let them add themselves:") }} <a href="/share">{{ t("send an invite link") }}</a>.</p>
+                        {% endif %}
+                    </section>
+                    <details class="panel collapsible"{% if field_errors.csv_file or (current_dataset and current_dataset.dataset_type == 'invite') %} open{% endif %} id="crew-tools">
+                        <summary>{{ t("Crews, guest replies and CSV") }}</summary>
+                        <div class="panel-body">
+                            {% if field_errors.csv_file %}<p class="field-error pre-wrap">{{ field_errors.csv_file }}</p>{% endif %}
+                            <div class="dataset-tools-grid">
                                         <div class="dataset-tools-column">
                                             <article class="mini-card compact-tool-card">
                                                 <strong>{{ t("Current trip") }}</strong>
@@ -342,56 +407,6 @@
                                             </article>
                                         </div>
                                     </div>
-                                    {% if field_errors.csv_file %}<p class="field-error pre-wrap">{{ field_errors.csv_file }}</p>{% endif %}
-                                </section>
-                            </div>
-                            <section id="participants-panel">
-                                <h3>{{ t("Current Participants") }}</h3>
-                                <p class="hint" title="{{ t('Habit score affects driver selection. List order is display only. Drag rows by the handle to reorder.') }}">{{ t("Toggle who is in tonight's trip without deleting anyone.") }}</p>
-                                {% if participants %}
-                                <div class="participant-table-wrap">
-                                <table class="participant-table">
-                                    <thead><tr><th></th><th>{{ t("Name") }}</th><th>{{ t("This Trip") }}</th><th>{{ t("Location") }}</th><th>{{ t("Coordinates") }}</th><th>{{ t("Role") }}</th><th>{{ t("Vehicle") }}</th><th>{{ t("Time Preferences") }}</th><th>{{ t("Habit") }}</th><th></th><th>{{ t("Order") }}</th></tr></thead>
-                                    <tbody id="participant-table-body">
-                                        {% for participant in participants %}
-                                        <tr data-participant-row="{{ participant.id }}" class="{{ 'inactive-row' if not participant.active_in_trip else '' }}" draggable="true">
-                                            <td class="reorder-cell" data-label="{{ t('Reorder') }}"><button type="button" class="drag-handle" aria-label="{{ t('Drag to reorder') }}" title="{{ t('Drag to reorder') }}">::</button></td>
-                                            <td data-label="{{ t('Name') }}">{{ participant.name }}</td>
-                                            <td data-label="{{ t('This Trip') }}">
-                                                <form method="post" action="/participants/{{ participant.id }}/trip-toggle">
-                                                    <input type="hidden" name="active_in_trip" value="{{ 'false' if participant.active_in_trip else 'true' }}">
-                                                    <button class="{{ 'secondary' if participant.active_in_trip else '' }}" type="submit">{{ t('Included') if participant.active_in_trip else t('Parked') }}</button>
-                                                </form>
-                                            </td>
-                                            <td data-label="{{ t('Location') }}">
-                                                {{ participant.location_name }}
-                                                {% if participant.address_text %}<div class="muted">{{ participant.address_text }}</div>{% endif %}
-                                                {% if participant.pickup_mode == 'meetup' and participant.pickup_location_name %}
-                                                <div class="muted">{{ t("Pickup via") }} {{ participant.pickup_location_name }}</div>
-                                                {% if participant.pickup_address_text %}<div class="muted">{{ participant.pickup_address_text }}</div>{% endif %}
-                                                {% endif %}
-                                            </td>
-                                            <td data-label="{{ t('Coordinates') }}">{{ '%.4f'|format(participant.latitude) }}, {{ '%.4f'|format(participant.longitude) }}</td>
-                                            <td data-label="{{ t('Role') }}"><span class="targa{% if participant.has_car %} targa-driver{% endif %}"><span>{{ t('Driver') if participant.has_car else t('Passenger') }}</span></span></td>
-                                            <td data-label="{{ t('Vehicle') }}">{% if participant.has_car %}{{ t(vehicle_types[participant.vehicle_type]) }} · {{ participant.fuel_type }} / {{ participant.total_seats }} {{ t('seats') }}{% else %}-{% endif %}<div class="muted">{{ participant.role_tag }}, {{ participant.availability_tag }}, {% if participant.pickup_flexible %}{{ t('flexible pickup') }}{% else %}{{ t('fixed pickup') }}{% endif %}{% if participant.pickup_mode == 'meetup' %}, {{ t('meetup preset') }}{% endif %}{% if participant.force_drive_alone %}, {{ t('solo driver') }}{% endif %}</div></td>
-                                            <td data-label="{{ t('Time Preferences') }}"><div class="muted">{{ participant.time_preferences_summary }}</div></td>
-                                            <td data-label="{{ t('Habit') }}">{{ '%+.1f'|format(participant.habit_score) }}</td>
-                                            <td data-label="{{ t('Actions') }}">
-                                                <div class="inline-actions">
-                                                    <a class="button-link" href="/participants/{{ participant.id }}/edit">{{ t("Edit") }}</a>
-                                                    <form method="post" action="/participants/{{ participant.id }}/delete"><button class="danger" type="submit" data-confirm="{{ t('Delete participant {name}?', name=participant.name) }}">{{ t("Delete") }}</button></form>
-                                                </div>
-                                            </td>
-                                            <td class="order-cell" data-label="{{ t('Order') }}"><span class="order-badge">{{ loop.index }}</span></td>
-                                        </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                                </div>
-                                {% else %}
-                                <p class="muted">{{ t("No participants yet. Add your friends or load the sample dataset.") }}</p>
-                                {% endif %}
-                            </section>
                         </div>
                     </details>
                 </div>
@@ -411,7 +426,7 @@
                                     {% endif %}
                                     <form method="post" action="/destination" class="form-grid" id="destination-form">
                                         <label><span>{{ t("Name") }}</span><input id="destination-name" name="name" value="{{ destination.name if destination else '' }}"></label>
-                                        <label class="autocomplete-field"><span>{{ t("Address") }}</span><input id="destination-address" name="address_text" value="{{ destination.address_text if destination and destination.address_text else '' }}" autocomplete="off"><div id="destination-address-results" class="search-results form-search-results"></div></label>
+                                        <label class="autocomplete-field"><span>{{ t("Address") }}</span><span class="search-field"><input id="destination-address" name="address_text" value="{{ destination.address_text if destination and destination.address_text else '' }}" autocomplete="off"><button type="button" class="secondary" data-search-for="destination-address">{{ t("Search") }}</button></span><div id="destination-address-results" class="search-results form-search-results"></div></label>
                                         <label><span>{{ t("Target arrival") }}</span><input name="target_arrival_time" type="time" value="{{ destination.target_arrival_time if destination and destination.target_arrival_time else '' }}"><small class="muted">{{ t("Optional soft goal for fully flexible participants.") }}</small></label>
                                         <details class="advanced-fields">
                                             <summary>{{ t("Exact coordinates (advanced)") }}</summary>
@@ -430,12 +445,7 @@
                                     <div class="inline-actions">
                                         <form method="post" action="/sample"><button type="submit">{{ t("Load sample data") }}</button></form>
                                         <form method="post" action="/reset"><button class="secondary" type="submit" data-confirm="{{ t('Reset the current trip? Saved crews, favorites and past trips stay.') }}">{{ t("Reset current trip") }}</button></form>
-                                        <a class="button-link secondary-link" href="/workspace/export">{{ t("Export backup") }}</a>
                                     </div>
-                                    <form method="post" action="/workspace/import" enctype="multipart/form-data" class="stack-form compact-stack-form">
-                                        <label><span>{{ t("Restore a backup file") }}</span><input type="file" name="backup_file" accept=".json" required></label>
-                                        <button class="secondary" type="submit" data-confirm="{{ t('Replace the current trip with this backup? Your current trip is backed up automatically first.') }}">{{ t("Import backup") }}</button>
-                                    </form>
                                 </div>
                                 <div>
                                     <h3>{{ t("Saved Destinations") }}</h3>
@@ -467,7 +477,7 @@
                             </div>
                                 <form method="post" action="/meetup-spots" class="stack-form compact-stack-form" id="meetup-spot-form">
                                     <label><span>{{ t("Name") }}</span><input id="meetup-spot-name" name="name" placeholder="{{ t('Park & Ride Nord') }}"></label>
-                                    <label class="autocomplete-field"><span>{{ t("Address") }}</span><input id="meetup-spot-address" name="address_text" placeholder="{{ t('Parking area or charging hub') }}" autocomplete="off"><div id="meetup-spot-address-results" class="search-results form-search-results"></div></label>
+                                    <label class="autocomplete-field"><span>{{ t("Address") }}</span><span class="search-field"><input id="meetup-spot-address" name="address_text" placeholder="{{ t('Parking area or charging hub') }}" autocomplete="off"><button type="button" class="secondary" data-search-for="meetup-spot-address">{{ t("Search") }}</button></span><div id="meetup-spot-address-results" class="search-results form-search-results"></div></label>
                                     <label><span>{{ t("Latitude") }}</span><input id="meetup-spot-latitude" name="latitude" type="number" step="any"></label>
                                     <label><span>{{ t("Longitude") }}</span><input id="meetup-spot-longitude" name="longitude" type="number" step="any"></label>
                                     <label class="checkbox"><input type="checkbox" name="is_free_parking" value="true" checked><span>{{ t("Free parking") }}</span></label>
@@ -566,87 +576,85 @@
                             {% endif %}
                         </article>
                     </section>
+                    {% if workspace_backup %}
                     <section class="panel">
-                        {% if workspace_backup %}
                         <article class="mini-card">
                             <strong>{{ t("Undo available") }}</strong>
-                            <span class="muted">{{ t("From the last trip replacement") }}{% if workspace_backup.reason %} ({{ workspace_backup.reason }}){% endif %}.</span>
+                            <span class="muted">{{ t("From the last trip replacement") }}.</span>
                             <div class="inline-actions">
                                 <form method="post" action="/workspace/restore-backup"><button type="submit" data-confirm="{{ t('Undo the last replace and bring back the previous trip?') }}">{{ t("Undo last replace") }}</button></form>
                             </div>
                         </article>
-                        {% endif %}
-                        <form method="post" action="/history/save" class="stack-form">
-                            <label><span>{{ t("Preset") }}</span><select name="preset_name" id="preset-name"><option value="">{{ t("Custom") }}</option>{% for preset in trip_presets %}<option value="{{ preset.name }}">{{ preset.name }}</option>{% endfor %}</select></label>
-                            <label><span>{{ t("Trip Name") }}</span><input name="trip_name" placeholder="{{ t('Friday dinner') }}"></label>
-                            <label><span>{{ t("Date") }}</span><input name="trip_date" type="date"></label>
-                            <label><span>{{ t("Notes") }}</span><textarea name="notes" rows="3" placeholder="{{ t('Optional notes') }}"></textarea></label>
-                            <button type="submit">{{ t("Save this trip") }}</button>
-                        </form>
-                        <div id="preset-notes" class="muted"></div>
                     </section>
+                    {% endif %}
                 </div>
 
                 <div class="ws-panel" id="panel-results" role="tabpanel"{% if active_tab != 'results' %} hidden{% endif %} aria-labelledby="tab-results">
-                    <div class="inline-actions">
-                        <form method="post" action="/selection"><button type="submit" class="secondary">{{ t("Run driver selection") }}</button></form>
-                        <form method="post" action="/optimization"><button type="submit">{{ t("Run full optimization") }}</button></form>
-                        <form method="post" action="/history/duplicate"><button class="secondary" type="submit" data-confirm="{{ t('Load the latest past trip? Your current trip is saved first.') }}">{{ t("Load latest past trip") }}</button></form>
-                    </div>
+                    <form method="post" action="/optimization"><button type="submit" class="button-big button-wide">{{ t("Run the plan again") if optimization else t("Run the plan") }}</button></form>
                     {% if planner_dataset_status %}
                     <div class="badge-row">
                         <span class="badge{% if planner_dataset_status.is_warning %} badge-warning{% endif %}">{{ planner_dataset_status.label }}</span>
                         <span class="badge{% if planner_dataset_status.is_warning %} badge-warning{% endif %}">{{ planner_dataset_status.detail }}</span>
                     </div>
                     {% endif %}
-                    {% if selection %}
-                    <section class="panel" id="driver-selection-section">
-                        <h3>{{ t("Driver Selection") }}<span class="ant-trail" aria-hidden="true"><svg class="pic"><use href="#pic-ant"/></svg><svg class="pic"><use href="#pic-ant"/></svg><svg class="pic"><use href="#pic-ant"/></svg></span></h3>
-                        <div class="results-grid">
-                            <div>
-                                <h3>{{ t("Scores") }}</h3>
-                                <div class="table-scroll">
-                                <table>
-                                    <thead><tr><th>{{ t("Name") }}</th><th>SDP</th><th>SEI</th><th>SDD</th><th>SAS</th><th>SH</th><th>{{ t("Total") }}</th></tr></thead>
-                                    <tbody>
-                                        {% for score in selection.scores %}
-                                        <tr>
-                                            <td>{{ score.name }}</td>
-                                            <td>{{ '%.3f'|format(score.score_distance_passengers) }}</td>
-                                            <td>{{ '%.3f'|format(score.score_environmental) }}</td>
-                                            <td>{{ '%.3f'|format(score.score_distance_destination) }}</td>
-                                            <td>{{ '%.3f'|format(score.score_available_seats) }}</td>
-                                            <td>{{ '%+.3f'|format(score.score_habit) }}</td>
-                                            <td>{{ '%.3f'|format(score.total_score) }}</td>
-                                        </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
+                    {% if optimization %}
+{% macro plan_cars(trip) %}
+                            {% for assignment in trip.assignments %}
+                            <div class="assignment sign sign-card">
+                                <div class="sign-head">
+                                    <h4><span class="targa targa-driver"><span>{{ optimization.participants[assignment.driver_index].name }}</span></span>{% if optimization.participants[assignment.driver_index].car and optimization.participants[assignment.driver_index].car.vehicle_type == 'motorbike' %}<span class="sign-note">{{ t("motorbike") }}</span>{% endif %}</h4>
+                                    <span title="{{ t('Fuel EUR') }} {{ '%.2f'|format(assignment.fuel_cost_eur) }} + {{ t('Estimated toll EUR') }} {{ '%.2f'|format(assignment.toll_cost_eur) }}">{{ '%.0f'|format(assignment.route_distance_km) }} km · EUR {{ '%.2f'|format(assignment.cost_per_person_eur) }}{{ t("/person") }}</span>
                                 </div>
+                                <div class="sign-towns">
+                                    {% if assignment.outbound_departure_time %}<div><span>{{ t("Outbound departure:") }}</span><span>{{ assignment.outbound_departure_time }}</span></div>{% endif %}
+                                    {% for passenger_index in assignment.passenger_indices %}
+                                    <div><span class="targa"><span>{{ optimization.participants[passenger_index].name }}</span></span><span>{{ assignment.pickup_schedule[loop.index0][:5] if assignment.pickup_schedule and loop.index0 < assignment.pickup_schedule|length and assignment.pickup_schedule[loop.index0][2:3] == ':' else '' }}</span></div>
+                                    {% else %}
+                                    <div><span>{{ t("Drives alone") }}</span></div>
+                                    {% endfor %}
+                                    {% if assignment.food_stop_time %}<div><span>🍴 {{ trip.food_stop.name }}</span><span>{{ assignment.food_stop_time }}</span></div>{% endif %}
+                                    <div title="{{ t('Estimated arrival at destination:') }}"><span>➚ {{ destination.name if destination else t("Destination") }}</span><span>{{ assignment.destination_arrival_time or '' }}</span></div>
+                                    {% if assignment.return_departure_time %}<div><span>{{ t("Best return departure:") }}</span><span>{{ assignment.return_departure_time }}</span></div>{% endif %}
+                                </div>
+                                {% if assignment.time_window_violation_min > 0 %}<span class="badge badge-warning">{{ t("Timing mismatch") }} {{ '%.0f'|format(assignment.time_window_violation_min) }} min</span>{% endif %}
                             </div>
-                            <div>
-                                <h3>{{ t("Candidate Driver Sets") }}</h3>
-                                {% for driver_set in selection.driver_sets %}
-                                <article class="result-card">
-                                    <h4>{{ driver_set.name }}</h4>
-                                    <p>{{ t("Drivers:") }} {% for index in driver_set.driver_indices %}{{ selection.participants[index].name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
-                                    <div class="badge-row"><span class="badge">{{ t("Seats") }} {{ driver_set.total_seats }}</span><span class="badge">{{ t("Drivers") }} {{ driver_set.driver_indices|length }}</span></div>
-                                </article>
+                            {% endfor %}
+                            {% if trip.return_assignments %}
+                            <div class="assignment return-section">
+                                <div class="assignment-head">
+                                    <strong>{{ t("Separate Return Plan") }}</strong>
+                                    <div class="badge-row">
+                                        <span class="badge">{{ '%.2f'|format(trip.return_total_distance_km) }} km</span>
+                                        <span class="badge">EUR {{ '%.2f'|format(trip.return_total_cost_eur) }}</span>
+                                        <span class="badge">{{ t("Timing mismatch") }} {{ '%.0f'|format(trip.return_total_time_window_violation_min) }} min</span>
+                                    </div>
+                                </div>
+                                {% for assignment in trip.return_assignments %}
+                                <div class="muted">
+                                    <div><strong>{{ optimization.participants[assignment.driver_index].name }}</strong>{% if assignment.return_departure_time %} {{ t("leaves destination at") }} {{ assignment.return_departure_time }}{% endif %}</div>
+                                    <div>{% if assignment.passenger_indices %}{{ t("Returns with") }} {% for passenger_index in assignment.passenger_indices %}{{ optimization.participants[passenger_index].name }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}{{ t("Returns solo") }}{% endif %}</div>
+                                    <div>{{ '%.2f'|format(assignment.route_distance_km) }} km | EUR {{ '%.2f'|format(assignment.cost_per_person_eur) }}{{ t("/person") }} | {{ t("Fuel EUR") }} {{ '%.2f'|format(assignment.fuel_cost_eur) }} | {{ t("Estimated toll EUR") }} {{ '%.2f'|format(assignment.toll_cost_eur) }} | {{ t("Timing mismatch") }} {{ '%.0f'|format(assignment.time_window_violation_min) }} min</div>
+                                    {% for stop in assignment.pickup_schedule %}
+                                    <div>{{ stop }}</div>
+                                    {% endfor %}
+                                </div>
                                 {% endfor %}
                             </div>
-                        </div>
-                    </section>
-                    {% endif %}
-                    {% if optimization %}
+                            {% endif %}
+{% endmacro %}
                     <section class="panel" id="optimization-results-section">
                         <h3>{{ t("Optimization Results") }}<span class="ant-trail" aria-hidden="true"><svg class="pic"><use href="#pic-ant"/></svg><svg class="pic"><use href="#pic-ant"/></svg><svg class="pic"><use href="#pic-ant"/></svg></span></h3>
+                        {% set best = namespace(index=0) %}
+                        {% for trip in optimization.trip_results %}{% if trip.driver_set_name == optimization.best_result.driver_set_name %}{% set best.index = loop.index0 %}{% endif %}{% endfor %}
+                        {% set best_index = best.index %}
                         {% if optimization.best_result %}
                         <article class="result-card best-plan-card">
-                            <h3>{{ t("Best Plan:") }} {{ optimization.best_result.driver_set_name }}</h3>
+                            <h3>{{ t("Best Plan:") }} {{ plan_title(optimization.best_result, optimization.participants) }}</h3>
                             <div class="badge-row">
                                 <span class="badge">{{ optimization.best_result.assignments|length }} {{ t("active cars") }}</span>
-                                <span class="badge">{{ '%.2f'|format(optimization.best_result.total_distance_km) }} km</span>
+                                <span class="badge">{{ '%.0f'|format(optimization.best_result.total_distance_km) }} km</span>
                                 <span class="badge">EUR {{ '%.2f'|format(optimization.best_result.total_cost_eur) }}</span>
+                                {% if optimization.best_result.longest_ride_min %}<span class="badge">{{ t("Longest ride") }} {{ duration(optimization.best_result.longest_ride_min) }}</span>{% endif %}
                                 {% if optimization.best_result.plan_variant == 'meetup' %}<span class="badge">{{ t("Meetup pooling") }}</span>{% endif %}
                             </div>
                             {% if optimization.impact %}
@@ -661,9 +669,37 @@
                             </div>
                             {% endif %}
                             <div class="inline-actions">
-                                <a class="button-link" href="/share/current" target="_blank" rel="noopener">{{ t("Open Share Report") }}</a>
-                                <a class="button-link secondary-link" href="/share/current?download=true">{{ t("Download HTML") }}</a>
+                                <a class="button-link" href="/share">{{ t("Share the plan") }}</a>
+                                <button type="button" class="secondary" data-show-route-set="{{ best_index }}">{{ t("Show on map") }}</button>
                             </div>
+                            {% set trip = optimization.best_result %}
+                            {% if trip.meetup_instructions %}
+                            <div class="muted">
+                                {% for instruction in trip.meetup_instructions %}
+                                <div>{{ instruction }}</div>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                            {{ plan_cars(trip) }}
+                            {% if trip.food_stop %}
+                            <div class="food-stop" id="food-stop">
+                                <strong>🍴 {{ t("Food stop") }}: {{ trip.food_stop.name }}</strong>
+                                <p class="muted">{{ t("{minutes} minutes there, and up to {extra} minutes of detour. Everyone still arrives on time.", minutes=trip.food_stop.minutes, extra='%.0f'|format(trip.food_stop.extra_min)) }}</p>
+                                {% if trip.food_stop.too_early %}<p><span class="badge badge-warning">{{ t("Earlier than they asked for") }}: {{ trip.food_stop.too_early|join(', ') }}</span></p>{% endif %}
+                                <form method="post" action="/food-stop/remove"><button type="submit" class="secondary">{{ t("Remove the food stop") }}</button></form>
+                            </div>
+                            {% else %}
+                            <form method="post" action="/food-stop" class="food-stop" id="food-stop">
+                                <strong>🍴 {{ t("Add a food stop") }}</strong>
+                                <p class="muted">{% if food_votes %}{{ t("Guest votes") }}: {% for vote, count in food_votes %}{{ food_kinds[vote] if vote in food_kinds else t("No stop, drive straight") }} {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}.{% else %}{{ t("Every car meets at one place near the end of the route.") }}{% endif %}</p>
+                                {% set wanted = (food_votes | map('first') | reject('equalto', 'no_stop') | list + ['pizza'])[0] %}
+                                <div class="food-stop-fields">
+                                    <label><span>{{ t("What to eat") }}</span><select name="kind">{% for kind, label in food_kinds.items() %}<option value="{{ kind }}"{% if kind == wanted %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+                                    <label><span>{{ t("Time there") }}</span><select name="minutes">{% for minutes in food_stop_minutes %}<option value="{{ minutes }}"{% if minutes == 30 %} selected{% endif %}>{{ minutes }} min</option>{% endfor %}</select></label>
+                                    <button type="submit" class="secondary">{{ t("Find the best place") }}</button>
+                                </div>
+                            </form>
+                            {% endif %}
                             <details class="result-details">
                                 <summary>{{ t("Details") }}</summary>
                                 <div class="badge-row">
@@ -687,14 +723,19 @@
                         {% endif %}
                         {% set complete_costs = optimization.trip_results | selectattr('unassigned_passenger_indices', 'equalto', []) | map(attribute='total_cost_eur') | list %}
                         {% set cheapest_cost = complete_costs | min if complete_costs else None %}
+                        {% if optimization.trip_results|length > 1 %}
+                        <details class="other-plans">
+                        <summary>{{ t("Other plans") }} ({{ optimization.trip_results|length - 1 }})</summary>
                         {% for trip in optimization.trip_results %}
+                        {% if loop.index0 != best_index %}
                         <article class="result-card">
-                            <h3>{{ trip.driver_set_name }}</h3>
+                            <h3>{{ plan_title(trip, optimization.participants) }}</h3>
                             <div class="badge-row">
                                 {% if cheapest_cost is not none and trip.total_cost_eur == cheapest_cost and not trip.unassigned_passenger_indices %}<span class="badge badge-cheapest">{{ t("Cheapest plan") }}</span>{% endif %}
                                 <span class="badge">{{ trip.assignments|length }} {{ t("cars") }}</span>
                                 <span class="badge">{{ '%.0f'|format(trip.total_distance_km) }} km</span>
                                 <span class="badge">EUR {{ '%.2f'|format(trip.total_cost_eur) }}</span>
+                                {% if trip.longest_ride_min %}<span class="badge">{{ t("Longest ride") }} {{ duration(trip.longest_ride_min) }}</span>{% endif %}
                                 {% if trip.plan_variant == 'meetup' %}<span class="badge">{{ t("Meetup pooling") }}</span>{% endif %}
                             </div>
                             <details class="result-details">
@@ -733,6 +774,7 @@
                                     {% else %}
                                     <div><span>{{ t("Drives alone") }}</span></div>
                                     {% endfor %}
+                                    {% if assignment.food_stop_time %}<div><span>🍴 {{ trip.food_stop.name }}</span><span>{{ assignment.food_stop_time }}</span></div>{% endif %}
                                     <div title="{{ t('Estimated arrival at destination:') }}"><span>➚ {{ destination.name if destination else t("Destination") }}</span><span>{{ assignment.destination_arrival_time or '' }}</span></div>
                                     {% if assignment.return_departure_time %}<div><span>{{ t("Best return departure:") }}</span><span>{{ assignment.return_departure_time }}</span></div>{% endif %}
                                 </div>
@@ -762,8 +804,8 @@
                             </div>
                             {% endif %}
                         </article>
+                        {% endif %}
                         {% endfor %}
-                        {% if optimization.trip_results %}
                         <section>
                             <h3>{{ t("Route Comparison") }}</h3>
                             <div class="table-scroll">
@@ -772,7 +814,7 @@
                                 <tbody>
                                     {% for trip in optimization.trip_results %}
                                     <tr>
-                                        <td>{{ trip.driver_set_name }}{% if trip.plan_variant == 'meetup' %}<div class="muted">{{ t("Meetup pooling") }}</div>{% endif %}</td>
+                                        <td>{{ plan_title(trip, optimization.participants) }}{% if trip.plan_variant == 'meetup' %}<div class="muted">{{ t("Meetup pooling") }}</div>{% endif %}</td>
                                         <td>{{ '%.4f'|format(trip.fitness) }}</td>
                                         <td>{{ '%.2f'|format(trip.total_distance_km) }} km</td>
                                         <td>EUR {{ '%.2f'|format(trip.total_cost_eur) }}</td>
@@ -784,11 +826,72 @@
                             </table>
                             </div>
                         </section>
+                        </details>
                         {% endif %}
                     </section>
                     {% endif %}
+                    <details class="panel collapsible" id="driver-selection-section"{% if selection and not optimization %} open{% endif %}>
+                        <summary>{{ t("How drivers were scored") }}</summary>
+                        <div class="panel-body">
+                        <div class="inline-actions">
+                            <form method="post" action="/selection"><button type="submit" class="secondary">{{ t("Run driver selection") }}</button></form>
+                            <form method="post" action="/history/duplicate"><button class="secondary" type="submit" data-confirm="{{ t('Load the latest past trip? Your current trip is saved first.') }}">{{ t("Load latest past trip") }}</button></form>
+                        </div>
+                        {% if selection %}
+                        <div class="results-grid">
+                            <div>
+                                <h3>{{ t("Scores") }}</h3>
+                                <div class="table-scroll">
+                                <table>
+                                    <thead><tr><th>{{ t("Name") }}</th><th>SDP</th><th>SEI</th><th>SDD</th><th>SAS</th><th>SH</th><th>{{ t("Total") }}</th></tr></thead>
+                                    <tbody>
+                                        {% for score in selection.scores %}
+                                        <tr>
+                                            <td>{{ score.name }}</td>
+                                            <td>{{ '%.3f'|format(score.score_distance_passengers) }}</td>
+                                            <td>{{ '%.3f'|format(score.score_environmental) }}</td>
+                                            <td>{{ '%.3f'|format(score.score_distance_destination) }}</td>
+                                            <td>{{ '%.3f'|format(score.score_available_seats) }}</td>
+                                            <td>{{ '%+.3f'|format(score.score_habit) }}</td>
+                                            <td>{{ '%.3f'|format(score.total_score) }}</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                                </div>
+                            </div>
+                            <div>
+                                <h3>{{ t("Candidate Driver Sets") }}</h3>
+                                {% for driver_set in selection.driver_sets %}
+                                <article class="result-card">
+                                    <h4>{{ t(driver_set.name) }}</h4>
+                                    <p>{{ t("Drivers:") }} {% for index in driver_set.driver_indices %}{{ selection.participants[index].name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+                                    <div class="badge-row"><span class="badge">{{ t("Seats") }} {{ driver_set.total_seats }}</span><span class="badge">{{ t("Drivers") }} {{ driver_set.driver_indices|length }}</span></div>
+                                </article>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                        </div>
+                    </details>
                     {% if not selection and not optimization %}
-                    <p class="muted">{{ t("Run driver selection or the full optimization to see plans here.") }}</p>
+                    <p class="muted">{{ t("Run the plan to see who drives, who rides with whom, and when.") }}</p>
+                    {% endif %}
+                    {% if optimization %}
+                    <details class="panel collapsible" id="save-trip-panel">
+                        <summary>{{ t("Save this trip for later") }}</summary>
+                        <div class="panel-body">
+                            <form method="post" action="/history/save" class="stack-form">
+                                <label><span>{{ t("Preset") }}</span><select name="preset_name" id="preset-name"><option value="">{{ t("Custom") }}</option>{% for preset in trip_presets %}<option value="{{ preset.name }}">{{ preset.name }}</option>{% endfor %}</select></label>
+                                <label><span>{{ t("Trip Name") }}</span><input name="trip_name" placeholder="{{ t('Friday dinner') }}"></label>
+                                <label><span>{{ t("Date") }}</span><input name="trip_date" type="date"></label>
+                                <label><span>{{ t("Notes") }}</span><textarea name="notes" rows="3" placeholder="{{ t('Optional notes') }}"></textarea></label>
+                                <button type="submit">{{ t("Save this trip") }}</button>
+                            </form>
+                            <div id="preset-notes" class="muted"></div>
+                            <p class="muted">{{ t("Saved trips are listed under Trips. To keep one on your own device, use the trip file there.") }} <a href="/trips">{{ t("Trips") }}</a></p>
+                        </div>
+                    </details>
                     {% endif %}
                 </div>
             </div>
@@ -809,25 +912,48 @@
         {% if is_share and driver_messages %}
         <section class="panel" id="current-plan-share">
             <div class="panel-head">
-                <h2>{{ t("Current plan") }}: {{ share_plan_name }}</h2>
+                <h2>{{ t("Current plan") }}: {{ share_plan_title }}</h2>
                 <div class="inline-actions">
                     <a class="button-link" href="/share/current?route_set_index={{ share_route_set_index }}" target="_blank" rel="noopener">{{ t("Open Share Report") }}</a>
                     <a class="button-link secondary-link" href="/share/current?route_set_index={{ share_route_set_index }}&download=true">{{ t("Download HTML") }}</a>
                 </div>
             </div>
             <div class="saved-list">
+                <article class="mini-card driver-message letter">
+                    <span class="stamp"><svg class="pic"><use href="#pic-stamp"/></svg></span>
+                    <strong>{{ t("For the group chat") }}</strong>
+                    <pre class="pre-wrap">{{ group_message }}</pre>
+                    <div class="inline-actions">
+                        <a class="button-link" data-post href="https://wa.me/?text={{ group_message|urlencode }}" target="_blank" rel="noopener">{{ t("Share on WhatsApp") }}</a>
+                        <button type="button" class="secondary" data-post data-copy-text="{{ group_message }}" data-copy-done="{{ t('Message copied') }}">{{ t("Copy message") }}</button>
+                    </div>
+                </article>
                 {% for message in driver_messages %}
                 <article class="mini-card driver-message letter">
                     <span class="stamp"><svg class="pic"><use href="#pic-stamp"/></svg></span>
                     <span class="postmark">{% if destination %}{{ destination.name }}<br>{% endif %}{{ share_postmark_date }}</span>
                     <strong>{{ message.driver }}</strong>
-                    <pre class="pre-wrap">{{ message.text }}</pre>
+                    <pre class="pre-wrap">{{ message.preview }}</pre>
                     <div class="inline-actions">
                         <button type="button" class="secondary" data-post data-copy-text="{{ message.text }}" data-copy-done="{{ t('Message copied') }}">{{ t("Copy message") }}</button>
                         <a class="button-link secondary-link" data-post href="{{ message.whatsapp_url }}" target="_blank" rel="noopener">{{ t("Share on WhatsApp") }}</a>
+                        {% for link in message.maps_links %}
+                        <a class="button-link secondary-link" href="{{ link }}" target="_blank" rel="noopener">{{ t("Open route in Google Maps") }}{% if message.maps_links|length > 1 %} {{ loop.index }}/{{ loop.length }}{% endif %}</a>
+                        {% endfor %}
                     </div>
                 </article>
                 {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        {% if is_share and driver_messages and trip_invites %}
+        <section class="panel" id="guest-plan-panel">
+            <h2>{{ t("Show guests their ride") }}</h2>
+            <p class="muted">{% if guest_plan_state == 'hidden' %}{{ t("Guests who replied see who drives them, when and where. Until you press the button they only see their own reply.") }}{% elif guest_plan_state == 'outdated' %}{{ t("The plan changed after you showed it. Guests still see the earlier one.") }}{% else %}{{ t("Guests see their ride when they open the invite link they replied from.") }}{% endif %}</p>
+            <div class="inline-actions">
+                {% if guest_plan_state != 'current' %}<form method="post" action="/share/guests"><button type="submit">{{ t("Show guests their ride") if guest_plan_state == 'hidden' else t("Show the new plan") }}</button></form>{% endif %}
+                {% if guest_plan_state != 'hidden' %}<form method="post" action="/share/guests/hide"><button type="submit" class="secondary">{{ t("Hide it again") }}</button></form>{% endif %}
             </div>
         </section>
         {% endif %}
@@ -841,18 +967,23 @@
                 <div class="grid">
                     <section>
                         <h3 title="{{ t('Create a guest form from the current destination and share separate guest or admin links when needed.') }}">{{ t("Create Invite") }}</h3>
+                        <form method="post" action="/invites" class="stack-form">
+                            <label><span>{{ t("Invite Name") }}</span><input name="trip_name" placeholder="{{ t('Friday dinner guest form') }}" required></label>
+                            <details class="advanced-fields"><summary>{{ t("Deadline and message (optional)") }}</summary><label><span>{{ t("Reply deadline") }}</span><input name="deadline_at" type="datetime-local"></label>
+                            <label><span>{{ t("Notes") }}</span><textarea name="notes" rows="3" placeholder="{{ t('Optional message for guests') }}"></textarea></label></details>
+                            <button type="submit"><svg class="pic"><use href="#pic-posthorn"/></svg> {{ t("Create invite link") }}</button>
+                        </form>
+                        {% if not hosted %}
+                        <details class="advanced-fields public-links"{% if not guest_public_base_url %} open{% endif %}>
+                            <summary>{{ t("Public address for guest links") }}</summary>
                         <form method="post" action="/settings/public-share-url" class="stack-form">
                             <label><span>{{ t("Guest tunnel URL") }}</span><input name="guest_public_base_url" type="url" placeholder="https://guest-subdomain.trycloudflare.com" value="{{ guest_public_base_url }}"></label>
                             <label><span>{{ t("Admin tunnel URL") }}</span><input name="admin_public_base_url" type="url" placeholder="https://admin-subdomain.trycloudflare.com" value="{{ admin_public_base_url }}"></label>
                             <button type="submit">{{ t("Save public links") }}</button>
                         </form>
                         <p class="muted" title="{{ t('The tunnel keeps running after you close PowerShell until you stop it.') }}">{{ t("Quick Tunnel manager:") }} <code>start-tunnel.cmd -Mode guest</code> {{ t("or") }} <code>start-tunnel.cmd -Mode admin</code>.</p>
-                        <form method="post" action="/invites" class="stack-form">
-                            <label><span>{{ t("Invite Name") }}</span><input name="trip_name" placeholder="{{ t('Friday dinner guest form') }}" required></label>
-                            <label><span>{{ t("Reply deadline") }}</span><input name="deadline_at" type="datetime-local"></label>
-                            <label><span>{{ t("Notes") }}</span><textarea name="notes" rows="3" placeholder="{{ t('Optional message for guests') }}"></textarea></label>
-                            <button type="submit"><svg class="pic"><use href="#pic-posthorn"/></svg> {{ t("Create invite link") }}</button>
-                        </form>
+                        </details>
+                        {% endif %}
                     </section>
                     <section>
                         <h3>{{ t("Active Invites") }}</h3>
@@ -864,7 +995,7 @@
                                 <strong>{{ invite.trip_name }}</strong>
                                 <span class="muted">{{ invite.destination_name }}{% if invite.target_arrival_time %} - {{ t("arrival") }} {{ invite.target_arrival_time }}{% endif %}</span>
                                 <span class="muted">{{ invite.response_count }} {{ t("responses") }}{% if invite.imported_count %} - {{ invite.imported_count }} {{ t("imported") }}{% endif %}</span>
-                                <span class="muted">{{ invite.public_link }}</span>
+                                <span class="muted invite-link">{{ invite.public_link }}</span>
                                 <div class="inline-actions">
                                     <a class="button-link secondary-link" href="/invite/{{ invite.token }}" target="_blank" rel="noopener">{{ t("Open form") }}</a>
                                     <a class="button-link" href="/invites/{{ invite.id }}">{{ t("Review submissions") }}</a>
@@ -892,7 +1023,7 @@
                     <label><span>{{ t("Map Zoom") }}</span><input name="map_zoom" type="number" value="{{ settings.map_center.zoom }}"></label>
                     <label><span>{{ t("Max meetup self-transfer (km)") }}</span><input name="max_meetup_self_transfer_km" type="number" step="any" min="0" value="{{ settings.optimization.max_meetup_self_transfer_km }}"></label>
                     <label class="checkbox"><input name="allow_meetup_pooling" type="checkbox" value="true" {% if settings.optimization.allow_meetup_pooling %}checked{% endif %}><span>{{ t("Suggest meetup pooling plan for flexible passengers") }}</span></label>
-                    <label class="checkbox"><input name="notifications_enabled" type="checkbox" value="true" {% if settings.notifications.enabled %}checked{% endif %}><span>{{ t("Desktop notifications for guest visits and submissions") }}</span></label>
+                    {% if not hosted %}<label class="checkbox"><input name="notifications_enabled" type="checkbox" value="true" {% if settings.notifications.enabled %}checked{% endif %}><span>{{ t("Desktop notifications for guest visits and submissions") }}</span></label>{% endif %}
                     <details class="advanced-fields" id="advanced-settings-panel">
                         <summary>{{ t("Advanced optimizer") }}<span class="ant-trail" aria-hidden="true"><svg class="pic"><use href="#pic-ant"/></svg><svg class="pic"><use href="#pic-ant"/></svg><svg class="pic"><use href="#pic-ant"/></svg></span></summary>
                         <div class="advanced-grid">
@@ -927,6 +1058,7 @@
                     <button type="submit">{{ t("Save defaults") }}</button>
                 </form>
         </section>
+        {% if not hosted %}
         <section class="panel" id="security-panel">
             <h2>{{ t("Security") }}</h2>
             {% if auth_enabled %}
@@ -951,11 +1083,23 @@
             </div>
             {% endif %}
         </section>
+        {% endif %}
         <p class="muted"><a href="/welcome">{{ t("About Drivers Manager") }}</a></p>
         {% endif %}
 
 
         {% if is_trips %}
+        <section class="panel" id="trip-file-panel">
+            <h2>{{ t("Trip file") }}</h2>
+            <p class="muted">{{ t("Keep a trip on your own device and open it again later, here or in another browser. The file holds names and addresses, so share it with care.") }}</p>
+            <div class="trip-file-actions">
+                <a class="button-link" href="/workspace/export">{{ t("Download trip file") }}</a>
+                <form method="post" action="/workspace/import" enctype="multipart/form-data" class="stack-form compact-stack-form">
+                    <label><span>{{ t("Open a trip file") }}</span><input type="file" name="backup_file" accept=".json" required></label>
+                    <button class="secondary" type="submit" data-confirm="{{ t('Open this file in place of the current trip? The current trip is saved first.') }}">{{ t("Open trip file") }}</button>
+                </form>
+            </div>
+        </section>
         <section class="panel" id="trip-history-panel">
                 <h2>{{ t("Past trips") }}</h2>
                 {% for entry in trip_history %}
@@ -984,7 +1128,41 @@
             mapDefaults: {{ settings.map_center | tojson }},
             tripPresets: {{ trip_presets | tojson }},
             fuelTypeDefaults: {{ fuel_type_defaults | tojson }},
-            staticVersion: {{ static_asset_version | tojson }}
+            staticVersion: {{ static_asset_version | tojson }},
+            strings: {
+                "Searching…": {{ t("Searching…") | tojson }},
+                "No match. Try adding the town.": {{ t("No match. Try adding the town.") | tojson }},
+                "Address search is temporarily unavailable.": {{ t("Address search is temporarily unavailable.") | tojson }},
+                "Type at least three letters first.": {{ t("Type at least three letters first.") | tojson }},
+                "Selected point": {{ t("Selected point") | tojson }},
+                "Drag to refine the point": {{ t("Drag to refine the point") | tojson }},
+                "Included in this trip": {{ t("Included in this trip") | tojson }},
+                "Parked for later": {{ t("Parked for later") | tojson }},
+                "Potential driver": {{ t("Potential driver") | tojson }},
+                "Passenger": {{ t("Passenger") | tojson }},
+                "Edit this participant": {{ t("Edit this participant") | tojson }},
+                "Meetup spot": {{ t("Meetup spot") | tojson }},
+                "Used by": {{ t("Used by") | tojson }},
+                "Destination": {{ t("Destination") | tojson }},
+                "Passengers": {{ t("Passengers") | tojson }},
+                "none": {{ t("none") | tojson }},
+                "Distance": {{ t("Distance") | tojson }},
+                "Time": {{ t("Time") | tojson }},
+                "time unavailable": {{ t("time unavailable") | tojson }},
+                "Pickup": {{ t("Pickup") | tojson }},
+                "Food stop": {{ t("Food stop") | tojson }},
+                "Solo drive": {{ t("Solo drive") | tojson }},
+                "{count} passengers": {{ t("{count} passengers") | tojson }},
+                "Best plan": {{ t("Best plan") | tojson }},
+                "Run the plan to see routes on the map.": {{ t("Run the plan to see routes on the map.") | tojson }},
+                "Looking for food stops near the route…": {{ t("Looking for food stops near the route…") | tojson }},
+                "{count} food stops near the route.": {{ t("{count} food stops near the route.") | tojson }},
+                "No food stops of this kind within 3 km of the route.": {{ t("No food stops of this kind within 3 km of the route.") | tojson }},
+                "Food stops are unavailable right now. Try again in a minute.": {{ t("Food stops are unavailable right now. Try again in a minute.") | tojson }},
+                "Link copied": {{ t("Link copied") | tojson }},
+                "Could not copy the link": {{ t("Could not copy the link") | tojson }},
+                "Are you sure?": {{ t("Are you sure?") | tojson }}
+            }
         };
     </script>
     <script src="{{ url_for('static', path='/app.js') }}?v={{ static_asset_version }}"></script>

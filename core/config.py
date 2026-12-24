@@ -73,3 +73,12 @@ TIME_WINDOW_PENALTY_PER_MINUTE = 0.08
 RETURN_WINDOW_PREFERENCE_WEIGHT = 0.4
 RETURN_PLAN_DISTANCE_WEIGHT = 0.02
 PICKUP_ORDER_RULE_PENALTY = 1.8
+
+# Shared plan scale (core/plan_search.py). A ride may take 1.5x the direct drive plus 15 minutes
+# before it counts as a detour; each minute beyond that, each car and each missed-window minute is
+# charged as km.
+FAIR_RIDE_RATIO = 1.5
+FAIR_RIDE_SLACK_MIN = 15.0
+COMFORT_KM_PER_MINUTE = 0.5
+CAR_KM = 5.0
+WINDOW_KM_PER_MINUTE = 10.0  # close to the solver's own weight for missed time windows

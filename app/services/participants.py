@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from typing import Any
 
 from core.logging_config import LOG_INFO, LOG_DEBUG
@@ -305,3 +306,44 @@ def import_participants_csv(csv_text: str, replace_existing: bool = False) -> di
     for row in valid_rows:
         save_participant(participant_id=None, **row)
     return {"count": len(valid_rows), "errors": errors}
+
+
+MAX_PASTED_PEOPLE = 30
+_LIST_MARKER = re.compile(r"^\s*(?:[-*•]\s*|\d{1,2}[.)]\s+)")
+# "car", "auto 5", "voiture 4 places", "5 seats": the last part of a line, in the app's four languages.
+_DRIVER_PART = re.compile(
+    r"^(?P<vehicle>car|driver|drives|auto|macchina|guida|voiture|conduit|coche|conduce"
+    r"|motorbike|moto)?\s*(?P<seats>\d)?\s*(?:seats?|posti|places?|plazas?)?$",
+    re.IGNORECASE,
+)
+
+
+def parse_pasted_people(text: str) -> tuple[list[dict[str, Any]], list[tuple[str, str]]]:
+    """Read "name, address, car 5" lines into people plus (line, problem) pairs."""
+    people: list[dict[str, Any]] = []
+    problems: list[tuple[str, str]] = []
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    for index, line in enumerate(lines):
+        if index >= MAX_PASTED_PEOPLE:
+            problems.append((line, "Add at most 30 people at a time."))
+            continue
+        separator = "\t" if "\t" in line else ";" if ";" in line else ","
+        parts = [part.strip() for part in _LIST_MARKER.sub("", line).split(separator)]
+        parts = [part for part in parts if part]
+        person = {"line": line, "has_car": False, "vehicle_type": "car", "total_seats": None}
+        # Needs a third part, so an address that is just a number is never read as seats.
+        match = _DRIVER_PART.match(parts[-1]) if len(parts) > 2 else None
+        if match and (match["vehicle"] or not parts[-1].isdigit()):
+            parts.pop()
+            motorbike = (match["vehicle"] or "").lower() in {"moto", "motorbike"}
+            seats = int(match["seats"]) if match["seats"] else (2 if motorbike else 5)
+            person.update(
+                has_car=True,
+                vehicle_type="motorbike" if motorbike else "car",
+                total_seats=max(seats, 2),
+            )
+        if len(parts) < 2:
+            problems.append((line, "Write a name, a comma, then an address."))
+            continue
+        people.append(person | {"name": parts[0], "address_text": ", ".join(parts[1:])})
+    return people, problems

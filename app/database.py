@@ -6,7 +6,9 @@ import json
 import os
 import sqlite3
 import stat
+import threading
 import shutil
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -26,13 +28,23 @@ SCHEMA_VERSION = 9
 _SCHEMA_READY = False
 _INIT_IN_PROGRESS = False
 
+# Hosted mode points this at the current visitor's own file. None means DB_PATH.
+trip_database: ContextVar[Path | None] = ContextVar("trip_database", default=None)
+_READY_TRIP_DATABASES: set[Path] = set()
+_TRIP_INIT_LOCK = threading.Lock()
+
+
+def forget_database(path: Path) -> None:
+    """Drop the cached schema state of a trip file that was deleted."""
+    _READY_TRIP_DATABASES.discard(path)
+
 
 def get_connection() -> sqlite3.Connection:
     """Return a SQLite connection with row-style access."""
     _ensure_data_dir()
     # 10s busy timeout: the web app, the fuel-price thread and the notifier
     # process all write to this file.
-    connection = sqlite3.connect(DB_PATH, timeout=10.0)
+    connection = sqlite3.connect(trip_database.get() or DB_PATH, timeout=10.0)
     connection.row_factory = sqlite3.Row
     return connection
 
@@ -58,7 +70,7 @@ def init_db() -> None:
     if _INIT_IN_PROGRESS:
         return
     _INIT_IN_PROGRESS = True
-    LOG_INFO(f"initialising database at {DB_PATH}")
+    LOG_INFO(f"initialising database at {trip_database.get() or DB_PATH}")
     try:
         with get_connection() as connection:
             connection.execute("PRAGMA journal_mode=WAL")
@@ -256,7 +268,8 @@ def init_db() -> None:
             )
             connection.commit()
             _set_schema_version(connection, SCHEMA_VERSION)
-        _SCHEMA_READY = True
+        if trip_database.get() is None:
+            _SCHEMA_READY = True
         LOG_INFO(f"database schema ready — version {SCHEMA_VERSION}")
     finally:
         _INIT_IN_PROGRESS = False
@@ -265,6 +278,13 @@ def init_db() -> None:
 def ensure_schema_ready() -> None:
     """Lazily create the schema for code paths that bypass FastAPI startup hooks."""
     global _SCHEMA_READY
+    trip_path = trip_database.get()
+    if trip_path is not None:
+        if trip_path not in _READY_TRIP_DATABASES:
+            with _TRIP_INIT_LOCK:
+                init_db()
+            _READY_TRIP_DATABASES.add(trip_path)
+        return
     if _SCHEMA_READY:
         return
     _ensure_data_dir()

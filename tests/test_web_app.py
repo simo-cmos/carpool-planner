@@ -22,7 +22,7 @@ from app.main import app
 from app.pois import _classify_food, _matches_mode
 from app.services.notifier import list_pending_notification_events
 from app.services import build_domain_state, clear_all_data, get_app_settings, get_current_dataset_context, get_participant, get_pickup_order_rules, get_ride_together_rules, get_workspace_backup, list_groups, list_participants, list_saved_destinations, list_saved_meetup_spots, list_trip_history, list_trip_invites, list_trip_responses, run_optimization, save_app_settings, save_participant
-from app.services.planner import select_best_result
+from app.services.planner import common_cost_rank_key
 from app.time_utils import time_text_to_minutes
 from core.apca import APCAAlgorithm
 from core.driver_selection import DriverSelector
@@ -691,7 +691,7 @@ class WebAppTests(unittest.TestCase):
         restore_response = self.client.post(f"/history/{trip_id}/restore", follow_redirects=True)
         self.assertEqual(restore_response.status_code, 200)
         self.assertIn("Alice", restore_response.text)
-        self.assertIn("backed up automatically", restore_response.text)
+        self.assertIn("Your previous trip was saved first", restore_response.text)
         backup = get_workspace_backup()
         self.assertIsNotNone(backup)
         self.assertEqual(backup["reason"], f"restore_trip_history_entry:{trip_id}")
@@ -1205,13 +1205,11 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(len(responses), 2)
         preview_response = self.client.get(preview_url)
         self.assertEqual(preview_response.status_code, 200)
-        self.assertIn("Guest Preview", preview_response.text)
         self.assertIn("Guest Cleo", preview_response.text)
-        self.assertIn("Route Preview", preview_response.text)
-        self.assertIn("Showing Best Score", preview_response.text)
-        self.assertIn("Routing option", preview_response.text)
-        self.assertIn("/person", preview_response.text)
-        self.assertIn("Best Score", preview_response.text)
+        self.assertIn("Saved. The organizer can see your details", preview_response.text)
+        self.assertIn("Replies so far: 2", preview_response.text)
+        self.assertNotIn("Guest Driver", preview_response.text)
+        self.assertNotIn("Best Score", preview_response.text)
 
     def test_guest_can_choose_meetup_pickup_in_public_form(self) -> None:
         self.client.post(
@@ -1461,7 +1459,55 @@ class WebAppTests(unittest.TestCase):
 
         response = self.client.get("/share/current?route_set_index=1")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(trip_results[1]["driver_set_name"], response.text)
+        names = [optimization_person["name"] for optimization_person in cached["payload"]["participants"]]
+        drivers = " + ".join(names[assignment["driver_index"]] for assignment in trip_results[1]["assignments"])
+        self.assertIn(drivers, response.text)
+
+    def test_rejected_participant_keeps_what_was_typed(self) -> None:
+        response = self.client.post(
+            "/participants",
+            data={
+                "name": "Marta Typed",
+                "address_text": "Via Emilia 1",
+                "latitude": "44.6",
+                "longitude": "15.9",
+                "has_car": "true",
+                "total_seats": "1",
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('value="Marta Typed"', response.text)
+        self.assertIn('value="Via Emilia 1"', response.text)
+
+    def test_schedule_counts_the_pickup_stops_and_hits_the_target(self) -> None:
+        """Arrival used to drift three minutes early per passenger."""
+        self.client.post("/sample")
+        self.client.post(
+            "/destination",
+            data={"name": "Arena", "latitude": "44.6471", "longitude": "15.9252", "target_arrival_time": "20:30"},
+        )
+        for participant in list_participants():
+            self.assertFalse(participant["outbound_latest_time"])
+        self.client.post("/optimization")
+        best = database.get_setting("optimization_cache", {})["payload"]["best_result"]
+        self.assertTrue(any(assignment["passenger_indices"] for assignment in best["assignments"]))
+        for assignment in best["assignments"]:
+            self.assertIn(assignment["destination_arrival_time"], {"20:29", "20:30", "20:31"})
+
+    def test_driver_route_link_visits_passengers_in_pickup_order(self) -> None:
+        from app.services.rides import maps_links
+
+        people = [
+            {"location": {"latitude": 44.0 + index, "longitude": 11.0}, "pickup_mode": "home"} for index in range(3)
+        ]
+        [url] = maps_links(
+            {"meetup_pickup_locations": {"1": {"latitude": 50.0, "longitude": 5.0}}},
+            {"passenger_indices": [2, 1]},
+            people,
+            {"latitude": 45.5, "longitude": 12.5},
+        )
+        self.assertIn("waypoints=46.000000%2C11.000000%7C50.000000%2C5.000000", url)
+        self.assertIn("destination=45.500000%2C12.500000", url)
 
     def test_share_page_lists_one_message_per_driver(self) -> None:
         self.client.post("/sample")
@@ -1472,7 +1518,9 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("https://wa.me/?text=", html)
         from app.main import _build_driver_messages, _resolve_share_context
         optimization, chosen, _index = _resolve_share_context(None)
-        messages = _build_driver_messages(chosen, optimization, {"name": "Modena Centro"})
+        messages = _build_driver_messages(
+            chosen, optimization, {"name": "Modena Centro", "latitude": 44.6471, "longitude": 10.9252}
+        )
         self.assertEqual(len(messages), len(chosen["assignments"]))
         self.assertTrue(messages[0]["text"].startswith(messages[0]["driver"]))
         self.assertIn("Modena Centro", messages[0]["text"])
@@ -1507,7 +1555,7 @@ class WebAppTests(unittest.TestCase):
                 self.assertIsNotNone(assignment.outbound_departure_time)
                 self.assertIsNotNone(assignment.destination_arrival_time)
                 for item in assignment.pickup_schedule:
-                    self.assertIn(" at ", item)
+                    self.assertRegex(item, r"^\d{2}:\d{2} ")
 
     def test_saved_destination_and_backup_export(self) -> None:
         save_response = self.client.post(
@@ -2005,71 +2053,17 @@ class WebAppTests(unittest.TestCase):
         for driver_set in driver_sets:
             self.assertIn(0, driver_set.driver_indices)
 
-    def test_select_best_result_detour_aware_prefers_fairer_plan(self) -> None:
-        efficient_plan = TripResult(
-            driver_set_name="Best Score",
-            assignments=[],
-            unassigned_passenger_indices=[],
-            fitness=9.0,
-            total_distance_km=40.0,
-            total_cost_eur=10.0,
-            max_route_distance_km=28.0,
-            route_distance_spread_km=18.0,
-            max_route_duration_min=42.0,
-            route_duration_spread_min=29.0,
-            max_detour_ratio=2.1,
-        )
-        fairer_plan = TripResult(
-            driver_set_name="Detour-Aware",
-            assignments=[object(), object(), object()],
-            unassigned_passenger_indices=[],
-            fitness=8.4,
-            total_distance_km=48.0,
-            total_cost_eur=12.5,
-            max_route_distance_km=15.0,
-            route_distance_spread_km=4.0,
-            max_route_duration_min=18.0,
-            route_duration_spread_min=6.0,
-            max_detour_ratio=1.15,
-        )
-        efficient_plan.assignments = [object(), object()]
+    def test_plans_are_ranked_on_a_common_cost_not_on_fitness(self) -> None:
+        """Fitness uses a different formula per solver mode, so it cannot compare driver sets."""
+        def plan(name: str, fitness: float, cost: float, left_out: list[int]) -> TripResult:
+            return TripResult(name, [], left_out, fitness, 0.0, 0.0, plan_cost=cost)
 
-        self.assertEqual(select_best_result([efficient_plan, fairer_plan], "efficiency").driver_set_name, "Best Score")
-        self.assertEqual(select_best_result([efficient_plan, fairer_plan], "detour_aware").driver_set_name, "Detour-Aware")
-        self.assertEqual(select_best_result([efficient_plan, fairer_plan], "balanced_load").driver_set_name, "Detour-Aware")
+        high_fitness = plan("High fitness", 9.0, 350.0, [])
+        comfortable = plan("Comfortable", -3.0, 290.0, [])
+        leaves_somebody = plan("Cheap but incomplete", 9.5, 100.0, [3])
 
-    def test_select_best_result_detour_aware_prioritizes_route_km_over_time(self) -> None:
-        lower_time_but_longer_km = TripResult(
-            driver_set_name="Fast But Longer",
-            assignments=[object(), object(), object()],
-            unassigned_passenger_indices=[],
-            fitness=8.8,
-            total_distance_km=47.0,
-            total_cost_eur=11.0,
-            max_route_distance_km=24.0,
-            route_distance_spread_km=9.0,
-            max_route_duration_min=24.0,
-            route_duration_spread_min=5.0,
-            max_detour_ratio=1.55,
-        )
-        lower_km_burden = TripResult(
-            driver_set_name="Km First",
-            assignments=[object(), object(), object()],
-            unassigned_passenger_indices=[],
-            fitness=8.5,
-            total_distance_km=43.0,
-            total_cost_eur=11.4,
-            max_route_distance_km=16.0,
-            route_distance_spread_km=4.0,
-            max_route_duration_min=28.0,
-            route_duration_spread_min=8.0,
-            max_detour_ratio=1.12,
-        )
-
-        self.assertEqual(
-            select_best_result([lower_time_but_longer_km, lower_km_burden], "detour_aware").driver_set_name,
-            "Km First",
-        )
+        best = max([high_fitness, leaves_somebody, comfortable], key=common_cost_rank_key)
+        self.assertEqual(best.driver_set_name, "Comfortable")
 
     def test_apca_detour_aware_does_not_need_even_passenger_split(self) -> None:
         participants = [
@@ -2326,6 +2320,7 @@ class WebAppTests(unittest.TestCase):
              patch("app.services.planner.build_route_matrix", return_value={"distance_km": [], "duration_min": []}), \
              patch("app.services.planner._apply_assignment_route_metrics", side_effect=lambda assignment, *_args: assignment), \
              patch("app.services.planner._hydrate_missing_route_timings", return_value=None), \
+             patch("app.services.planner.search_driver_sets", return_value=[]), \
              patch("app.services.planner.APCAAlgorithm") as apca_cls:
             apca_cls.return_value.solve.side_effect = [efficient_result, balanced_result]
 
@@ -2609,6 +2604,65 @@ class WebAppTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(list_participants()[0]["vehicle_type"], "motorbike")
+
+    def test_pasted_list_adds_people_and_keeps_the_lines_that_need_a_fix(self) -> None:
+        """One paste replaces a form per person; a bad line must not cost the good ones."""
+
+        def fake_geocode(query: str) -> dict[str, object]:
+            if "Nowhere" in query:
+                raise ValueError("No location was found for that address.")
+            return {"display_name": query, "label": query, "latitude": 46.0, "longitude": 13.2, "source": "test"}
+
+        text = "1. Anna, Via Roma, 12, Udine, auto 4\nLuca; Piazza Garibaldi, Treviso\nMarta, Via Dante, 5\nPaolo, Nowhere 1\nJustAName"
+        with patch("app.services.common.geocode_address", side_effect=fake_geocode):
+            response = self.client.post("/participants/paste", data={"people": text})
+        self.assertEqual(response.status_code, 400)
+        people = {person["name"]: person for person in list_participants()}
+        self.assertEqual(sorted(people), ["Anna", "Luca", "Marta"])
+        self.assertEqual((people["Anna"]["address_text"], people["Anna"]["total_seats"]), ("Via Roma, 12, Udine", 4))
+        self.assertFalse(people["Marta"]["has_car"])  # a house number is not a seat count
+        self.assertIn(">Paolo, Nowhere 1\nJustAName</textarea>", response.text)
+        with patch("app.services.common.geocode_address", side_effect=fake_geocode):
+            again = self.client.post("/participants/paste", data={"people": "anna, Via Roma 1"})
+        self.assertIn("already in the list", again.text)
+        self.assertEqual(len(list_participants()), 3)
+
+    def test_guest_reply_changed_after_import_updates_the_same_person(self) -> None:
+        """The guest page says details can be changed, so the change has to reach the trip."""
+        from app.services import import_all_trip_responses, list_trip_responses
+
+        self.client.post("/destination", data={"name": "Pub", "latitude": "46.0", "longitude": "13.0"})
+        self.client.post("/invites", data={"trip_name": "Night out"})
+        invite = list_trip_invites()[0]
+        guest = {"name": "Gina", "latitude": "46.1", "longitude": "13.1", "has_car": "false"}
+        self.client.post(f"/invite/{invite['token']}", data=guest)
+        import_all_trip_responses(invite["id"])
+        person = list_participants()[0]
+        execute("UPDATE participants SET habit_score = 3 WHERE id = ?", (person["id"],))
+
+        token = list_trip_responses(invite["id"])[0]["response_token"]
+        changed = guest | {"response_token": token, "has_car": "true", "total_seats": "4", "fuel_type": "diesel"}
+        self.client.post(f"/invite/{invite['token']}", data=changed)
+        self.assertEqual(list_trip_invites()[0]["imported_count"], 0)
+        self.assertEqual(import_all_trip_responses(invite["id"]), {"imported": 1, "skipped": 0})
+        people = list_participants()
+        self.assertEqual([(row["id"], row["total_seats"], row["habit_score"]) for row in people], [(person["id"], 4, 3.0)])
+
+        self.client.post(f"/invites/{invite['id']}/use-as-workspace")
+        self.assertEqual(import_all_trip_responses(invite["id"]), {"imported": 0, "skipped": 1})
+        self.assertEqual(len(list_participants()), 1)
+
+    def test_messages_to_send_follow_the_page_language(self) -> None:
+        """The organizer's friends read these, so they cannot stay English."""
+        from app.services import load_sample_dataset
+
+        load_sample_dataset()
+        self.client.post("/optimization")
+        self.client.cookies.set("dmproject_lang", "it")
+        page = self.client.get("/share").text
+        self.assertIn("Passa a prendere:", page)
+        self.assertIn("Totale:", page)
+        self.assertNotIn("Pick up:", page)
 
 
 if __name__ == "__main__":
