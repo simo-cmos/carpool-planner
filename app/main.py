@@ -1163,7 +1163,7 @@ def _build_share_map_svg(map_payload: dict[str, object], chosen_route_set_index:
     if food_stop:
         food_x, food_y = project(float(food_stop["latitude"]), float(food_stop["longitude"]))
         svg_parts.append(f'<circle cx="{food_x:.1f}" cy="{food_y:.1f}" r="14" fill="#0E7C3F" stroke="#ffffff" stroke-width="3"/>')
-        svg_parts.append(f'<text x="{food_x + 18:.1f}" y="{food_y + 5:.1f}" fill="#0E7C3F" font-size="13" font-weight="700" font-family="Segoe UI, Tahoma, sans-serif">{escape(food_stop["name"])}</text>')
+        svg_parts.append(f'<text x="{food_x - 20:.1f}" y="{food_y + 5:.1f}" text-anchor="end" fill="#0E7C3F" font-size="13" font-weight="700" font-family="Segoe UI, Tahoma, sans-serif">{escape(food_stop["name"])}</text>')
 
     if destination:
         destination_x, destination_y = project(float(destination["latitude"]), float(destination["longitude"]))

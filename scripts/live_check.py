@@ -111,6 +111,7 @@ def main() -> None:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             desktop = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
+            desktop.add_init_script("localStorage.setItem('dmproject.help', 'off')")  # room for the page itself
             page = desktop.new_page()
             script_errors: list[str] = []
             page.on("pageerror", lambda error: script_errors.append(str(error)))

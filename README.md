@@ -21,7 +21,8 @@ project, older name.
   exhaustive search under Settings → Advanced optimizer
 - 🔗 Invite guests by link: they add their own pickup point and time window, no account needed
 - 🍔 Find food stops along the route, with the detour each one costs
-- 🗳️ Let guests vote on the stop; organizers see the tally
+- 🗳️ Let guests vote on what to eat, then add the place that costs all cars the least extra time; departures move earlier, the arrival stays
+- 🎫 Show each guest their own ride: who drives, when and where. Until then guests see only their own reply
 - 🌱 See the impact: cars, km, EUR and CO₂ saved against everyone driving alone
 - 🔐 Optional organizer password — admin pages require login, guest links keep working
 - 📱 Installable as a phone or desktop app, with light and dark themes
@@ -30,28 +31,32 @@ project, older name.
 
 ## Screenshots
 
-The Plan page: the map with both optimized routes, and the Results tab scoring every
-candidate driver set.
+The Plan page: the map with both optimized routes, and the Results tab with
+the recommended plan.
 
-[![The Plan page: map with optimized routes next to the Results tab of driver scores and candidate driver sets](docs/screenshots/hero-plan.png)](docs/screenshots/hero-plan.png)
+[![The Plan page: map with optimized routes next to the Results tab with the recommended plan](docs/screenshots/hero-plan.png)](docs/screenshots/hero-plan.png)
 
 <table>
 <tr>
-<td width="25%" valign="top" align="center">
+<td width="20%" valign="top" align="center">
 <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" alt="Home page: destination sign, trip counters and the next action" width="100%"></a>
 <br><sub><b>Home</b> — tonight's trip, one next action</sub>
 </td>
-<td width="25%" valign="top" align="center">
+<td width="20%" valign="top" align="center">
 <a href="docs/screenshots/share.png"><img src="docs/screenshots/share.png" alt="Share page: per-driver pickup messages with copy and WhatsApp buttons" width="100%"></a>
 <br><sub><b>Share</b> — one message per driver</sub>
 </td>
-<td width="25%" valign="top" align="center">
+<td width="20%" valign="top" align="center">
 <a href="docs/screenshots/share-report.png"><img src="docs/screenshots/share-report.png" alt="Share report: route overview map, driver routes, distances and costs" width="100%"></a>
 <br><sub><b>Report</b> — routes, legs and costs</sub>
 </td>
-<td width="25%" valign="top" align="center">
-<a href="docs/screenshots/invite-mobile.png"><img src="docs/screenshots/invite-mobile.png" alt="Guest invite form on a phone: destination, pickup choice, driving setup, food stop vote" width="100%"></a>
+<td width="20%" valign="top" align="center">
+<a href="docs/screenshots/invite-mobile.png"><img src="docs/screenshots/invite-mobile.png" alt="Guest invite form on a phone: destination, name and pickup address" width="100%"></a>
 <br><sub><b>Invite</b> — guests reply from a phone</sub>
+</td>
+<td width="20%" valign="top" align="center">
+<a href="docs/screenshots/guest-ride.png"><img src="docs/screenshots/guest-ride.png" alt="A guest's page on a phone: pickups with times and addresses, the food stop, arrival and a Google Maps button" width="100%"></a>
+<br><sub><b>Ride</b> — each guest sees their own</sub>
 </td>
 </tr>
 </table>
