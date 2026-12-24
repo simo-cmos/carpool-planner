@@ -704,7 +704,7 @@
                                 <summary>{{ t("Details") }}</summary>
                                 <div class="badge-row">
                                     <span class="badge">Fitness {{ '%.4f'|format(optimization.best_result.fitness) }}</span>
-                                    {% set solver_meta = solver_catalog.get(optimization.best_result.solver_used|default('local_search')) %}
+                                    {% set solver_meta = solver_catalog.get(optimization.best_result.solver_used|default('optimal')) %}
                                     {% if solver_meta %}<span class="badge">{{ t("Solver") }} {{ solver_meta.name }}</span>{% endif %}
                                     <span class="badge">{{ t("Longest route") }} {{ '%.0f'|format(optimization.best_result.max_route_duration_min) }} min</span>
                                     <span class="badge">{{ t("Route spread") }} {{ '%.0f'|format(optimization.best_result.route_duration_spread_min) }} min</span>
@@ -1030,7 +1030,7 @@
                             <label><span>{{ t("Algorithm") }}</span>
                                 <select name="algorithm" id="solver-select">
                                     {% for key, meta in solver_catalog.items() %}
-                                    <option value="{{ key }}" {% if settings.optimization.algorithm == key %}selected{% endif %}>{{ meta.name }}{% if key == 'local_search' %} · {{ t("recommended") }}{% endif %}</option>
+                                    <option value="{{ key }}" {% if settings.optimization.algorithm == key %}selected{% endif %}>{{ meta.name }}{% if key == 'optimal' %} · {{ t("recommended") }}{% endif %}</option>
                                     {% endfor %}
                                 </select>
                             </label>

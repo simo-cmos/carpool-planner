@@ -12,6 +12,7 @@ from app.database import get_setting, set_setting
 
 
 DEFAULT_APP_SETTINGS = {
+    "solver_defaults": 2,  # marks settings saved since "optimal" became the default solver
     "map_center": {"latitude": 44.6471, "longitude": 10.9252, "zoom": 9},
     "optimization": {
         "algorithm": DEFAULT_SOLVER,
@@ -39,9 +40,15 @@ DEFAULT_APP_SETTINGS = {
 
 # Copy for the Settings drop-down and its hint cards. Ratings are 1-3 (meter elements).
 SOLVER_CATALOG = {
+    "optimal": {
+        "name": "Best plan",
+        "speed": 3, "quality": 3, "consistency": 3,
+        "pro": "Chooses the drivers and the routes together and finds the best plan for groups up to about 24 people.",
+        "con": "For bigger groups it returns a very good plan quickly, without proof that it is the best.",
+    },
     "local_search": {
         "name": "Local search",
-        "speed": 3, "quality": 3, "consistency": 3,
+        "speed": 2, "quality": 2, "consistency": 3,
         "pro": "Fast and repeatable: the same people always get the same plan, usually the shortest one.",
         "con": "Can settle on a slightly longer plan when many rules pull against each other.",
     },
@@ -73,6 +80,9 @@ def get_app_settings() -> dict[str, Any]:
     if current is None:
         set_setting("app_defaults", DEFAULT_APP_SETTINGS)
         return DEFAULT_APP_SETTINGS
+    if "solver_defaults" not in current and current.get("optimization", {}).get("algorithm") == "local_search":
+        # Saved while local search was the default, so it was hardly ever a choice.
+        current = {**current, "optimization": {**current["optimization"], "algorithm": DEFAULT_SOLVER}}
     current_sharing = current.get("sharing", {})
     legacy_public_base_url = current_sharing.get("public_base_url", "")
     return {
@@ -110,6 +120,7 @@ def save_app_settings(
     set_setting(
         "app_defaults",
         {
+            "solver_defaults": DEFAULT_APP_SETTINGS["solver_defaults"],
             "optimization": {
                 "algorithm": algorithm if algorithm in SOLVER_CHOICES else DEFAULT_SOLVER,
                 "num_ants": num_ants,
@@ -140,6 +151,7 @@ def save_public_access_urls(*, guest_public_base_url: str, admin_public_base_url
     set_setting(
         "app_defaults",
         {
+            "solver_defaults": DEFAULT_APP_SETTINGS["solver_defaults"],
             "map_center": settings["map_center"],
             "optimization": settings["optimization"],
             "sharing": {
