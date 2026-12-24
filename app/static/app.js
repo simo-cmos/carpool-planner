@@ -626,7 +626,7 @@
     if (hasMap && routeSetSelect) {
         routeSetSelect.addEventListener("change", () => {
             selectedRouteSetIndex = routeSetSelect.value;
-            if (lastPayload) drawMap(lastPayload);  // still loading: it draws this choice when it arrives
+            drawMap(lastPayload);
         });
     }
     if (hasMap && foodMode) {
@@ -927,8 +927,9 @@
     document.addEventListener("click", (event) => {
         const button = event.target.closest("[data-show-route-set]");
         if (!button || !routeSetSelect) return;
-        routeSetSelect.value = button.dataset.showRouteSet;
-        routeSetSelect.dispatchEvent(new Event("change"));
+        selectedRouteSetIndex = button.dataset.showRouteSet;
+        routeSetSelect.value = selectedRouteSetIndex;
+        if (lastPayload) drawMap(lastPayload);  // while it still loads, this choice is drawn on arrival
         mapElement?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
