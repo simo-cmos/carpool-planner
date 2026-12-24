@@ -626,7 +626,7 @@
     if (hasMap && routeSetSelect) {
         routeSetSelect.addEventListener("change", () => {
             selectedRouteSetIndex = routeSetSelect.value;
-            drawMap(lastPayload);
+            if (lastPayload) drawMap(lastPayload);  // still loading: it draws this choice when it arrives
         });
     }
     if (hasMap && foodMode) {

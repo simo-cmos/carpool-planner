@@ -1,0 +1,31 @@
+name: Live services
+
+# Runs only when asked, or when the check itself changes: it uses free public services.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/live_check.py
+      - .github/workflows/live-check.yml
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt playwright
+      - run: playwright install --with-deps chromium
+      - run: python scripts/live_check.py --screenshots screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
