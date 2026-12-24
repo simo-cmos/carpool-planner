@@ -13,13 +13,14 @@ from core.models import Location
 
 from app.database import execute, fetch_one
 from app.geocoding import friendly_address_label
+from app.hosting import MemoryCache, is_hosted, user_agent, wait_for_turn
 
 
 NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse"
 OSRM_ROUTE_URL = "https://router.project-osrm.org/route/v1/driving"
 OSRM_TABLE_URL = "https://router.project-osrm.org/table/v1/driving"
-USER_AGENT = "DMProjectLocalApp/0.1 (personal local planner)"
 logger = logging.getLogger(__name__)
+_REVERSE_CACHE = MemoryCache()
 _ROUTE_PREVIEW_CACHE: dict[str, dict[str, Any]] = {}
 _ROUTE_MATRIX_CACHE: dict[str, dict[str, Any]] = {}
 
@@ -28,7 +29,11 @@ def reverse_geocode(latitude: float, longitude: float) -> dict[str, Any]:
     """Convert coordinates into a human-readable address, using cache first."""
     LOG_DEBUG(f"reverse geocode — ({latitude:.5f}, {longitude:.5f})")
     cache_key = f"{latitude:.6f},{longitude:.6f}"
-    cached = fetch_one(
+    if is_hosted():
+        remembered = _REVERSE_CACHE.get(cache_key)
+        if remembered is not None:
+            return remembered
+    cached = None if is_hosted() else fetch_one(
         """
         SELECT display_name
         FROM reverse_geocode_cache
@@ -50,25 +55,29 @@ def reverse_geocode(latitude: float, longitude: float) -> dict[str, Any]:
     )
     request = Request(
         f"{NOMINATIM_REVERSE_URL}?{params}",
-        headers={"User-Agent": USER_AGENT},
+        headers={"User-Agent": user_agent()},
     )
 
     try:
+        wait_for_turn("nominatim")
         with urlopen(request, timeout=10) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except Exception as exc:  # pragma: no cover - runtime network path
-        logger.warning(
-            "Reverse geocoding failed for coordinates (%s, %s): %s",
-            latitude,
-            longitude,
-            exc,
-        )
+        logger.warning("Reverse geocoding failed: %s", exc)
         raise ValueError("Reverse geocoding failed for the selected map point.") from exc
 
     display_name = payload.get("display_name")
     if not display_name:
         raise ValueError("No address was found for the selected map point.")
 
+    result = {
+        "display_name": display_name,
+        "label": friendly_address_label(payload),
+        "source": "nominatim",
+    }
+    if is_hosted():
+        _REVERSE_CACHE.put(cache_key, result)
+        return result
     execute(
         """
         INSERT OR REPLACE INTO reverse_geocode_cache(cache_key, display_name)
@@ -76,11 +85,7 @@ def reverse_geocode(latitude: float, longitude: float) -> dict[str, Any]:
         """,
         (cache_key, display_name),
     )
-    return {
-        "display_name": display_name,
-        "label": friendly_address_label(payload),
-        "source": "nominatim",
-    }
+    return result
 
 
 def build_route_preview(stops: list[Location]) -> dict[str, Any]:
@@ -101,10 +106,11 @@ def build_route_preview(stops: list[Location]) -> dict[str, Any]:
     params = urlencode({"overview": "full", "geometries": "geojson", "steps": "false"})
     request = Request(
         f"{OSRM_ROUTE_URL}/{coord_string}?{params}",
-        headers={"User-Agent": USER_AGENT},
+        headers={"User-Agent": user_agent()},
     )
 
     try:
+        wait_for_turn("osrm")
         with urlopen(request, timeout=15) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except Exception as exc:
@@ -170,9 +176,10 @@ def build_route_matrix(stops: list[Location]) -> dict[str, Any]:
     params = urlencode({"annotations": "duration,distance"})
     request = Request(
         f"{OSRM_TABLE_URL}/{coord_string}?{params}",
-        headers={"User-Agent": USER_AGENT},
+        headers={"User-Agent": user_agent()},
     )
     try:
+        wait_for_turn("osrm")
         with urlopen(request, timeout=20) as response:  # pragma: no cover - network path
             payload = json.loads(response.read().decode("utf-8"))
         durations = payload.get("durations") or []

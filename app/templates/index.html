@@ -46,6 +46,7 @@
             <span class="rail-sign rail-sign-brown"><svg class="pic"><use href="#pic-coffee"/></svg></span>
         </aside>
 
+        {% include "_hosted_notice.html" %}
         {% if error %}<section class="banner error">{{ error }}</section>{% endif %}
         {% if success %}<section class="banner success">{{ success }}</section>{% endif %}
 
@@ -71,7 +72,7 @@
                 {% elif is_settings %}
                 <li>{{ t("Map & planning holds the defaults most people touch: map centre, meetup pooling, notifications.") }}</li>
                 <li>{{ t("Advanced optimizer picks the route algorithm and its knobs; the defaults are fine.") }}</li>
-                <li>{{ t("Set an organizer password before sharing the admin link.") }}</li>
+                {% if not hosted %}<li>{{ t("Set an organizer password before sharing the admin link.") }}</li>{% endif %}
                 {% endif %}
             </ul>
             <p class="muted">{{ t("The blue i in the top bar turns these hints on and off.") }}</p>
@@ -915,6 +916,7 @@
                             <label><span>{{ t("Notes") }}</span><textarea name="notes" rows="3" placeholder="{{ t('Optional message for guests') }}"></textarea></label></details>
                             <button type="submit"><svg class="pic"><use href="#pic-posthorn"/></svg> {{ t("Create invite link") }}</button>
                         </form>
+                        {% if not hosted %}
                         <details class="advanced-fields public-links"{% if not guest_public_base_url %} open{% endif %}>
                             <summary>{{ t("Public address for guest links") }}</summary>
                         <form method="post" action="/settings/public-share-url" class="stack-form">
@@ -924,6 +926,7 @@
                         </form>
                         <p class="muted" title="{{ t('The tunnel keeps running after you close PowerShell until you stop it.') }}">{{ t("Quick Tunnel manager:") }} <code>start-tunnel.cmd -Mode guest</code> {{ t("or") }} <code>start-tunnel.cmd -Mode admin</code>.</p>
                         </details>
+                        {% endif %}
                     </section>
                     <section>
                         <h3>{{ t("Active Invites") }}</h3>
@@ -963,7 +966,7 @@
                     <label><span>{{ t("Map Zoom") }}</span><input name="map_zoom" type="number" value="{{ settings.map_center.zoom }}"></label>
                     <label><span>{{ t("Max meetup self-transfer (km)") }}</span><input name="max_meetup_self_transfer_km" type="number" step="any" min="0" value="{{ settings.optimization.max_meetup_self_transfer_km }}"></label>
                     <label class="checkbox"><input name="allow_meetup_pooling" type="checkbox" value="true" {% if settings.optimization.allow_meetup_pooling %}checked{% endif %}><span>{{ t("Suggest meetup pooling plan for flexible passengers") }}</span></label>
-                    <label class="checkbox"><input name="notifications_enabled" type="checkbox" value="true" {% if settings.notifications.enabled %}checked{% endif %}><span>{{ t("Desktop notifications for guest visits and submissions") }}</span></label>
+                    {% if not hosted %}<label class="checkbox"><input name="notifications_enabled" type="checkbox" value="true" {% if settings.notifications.enabled %}checked{% endif %}><span>{{ t("Desktop notifications for guest visits and submissions") }}</span></label>{% endif %}
                     <details class="advanced-fields" id="advanced-settings-panel">
                         <summary>{{ t("Advanced optimizer") }}<span class="ant-trail" aria-hidden="true"><svg class="pic"><use href="#pic-ant"/></svg><svg class="pic"><use href="#pic-ant"/></svg><svg class="pic"><use href="#pic-ant"/></svg></span></summary>
                         <div class="advanced-grid">
@@ -998,6 +1001,7 @@
                     <button type="submit">{{ t("Save defaults") }}</button>
                 </form>
         </section>
+        {% if not hosted %}
         <section class="panel" id="security-panel">
             <h2>{{ t("Security") }}</h2>
             {% if auth_enabled %}
@@ -1022,6 +1026,7 @@
             </div>
             {% endif %}
         </section>
+        {% endif %}
         <p class="muted"><a href="/welcome">{{ t("About Drivers Manager") }}</a></p>
         {% endif %}
 

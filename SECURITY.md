@@ -25,3 +25,6 @@ The security-relevant surfaces are:
 - **Participant data is personal data.** Home addresses and coordinates for real
   people are exactly the kind of thing that should never end up in a git commit,
   a screenshot, or a bug report. Please scrub before sharing.
+- **Hosted mode.** With `DMPROJECT_HOSTED=1` ([docs/HOSTING.md](docs/HOSTING.md)) many
+  visitors share one server. One visitor reaching another's trip, or a trip outliving its
+  time limit, is a vulnerability.

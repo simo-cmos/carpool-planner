@@ -7,6 +7,7 @@ from typing import Any
 from core.logging_config import LOG_INFO, LOG_DEBUG
 from core.config import APCA_ALPHA, APCA_BETA, APCA_NUM_ANTS, APCA_NUM_ITERATIONS, APCA_RHO, DEFAULT_SOLVER, SOLVER_CHOICES
 
+from app.hosting import is_hosted
 from app.database import get_setting, set_setting
 
 
@@ -102,6 +103,9 @@ def save_app_settings(
     algorithm: str = DEFAULT_SOLVER,
 ) -> None:
     """Persist app defaults for map and optimization settings."""
+    if is_hosted():  # one visitor's knobs must not stall the server for the rest
+        num_ants = max(1, min(num_ants, 60))
+        num_iterations = max(1, min(num_iterations, 300))
     LOG_INFO(f"saving app settings - solver={algorithm}, ants={num_ants}, iter={num_iterations}")
     set_setting(
         "app_defaults",

@@ -8,6 +8,7 @@ from datetime import date
 from core.logging_config import LOG_INFO, LOG_DEBUG, init_logging
 from html import escape
 import math
+import os
 from pathlib import Path
 import threading
 import time
@@ -40,6 +41,15 @@ from app.services.auth import (
     is_valid_session,
     set_password,
     verify_password,
+)
+from app.hosting import (
+    MAX_PEOPLE_PER_TRIP,
+    HostedTripMiddleware,
+    is_hosted,
+    public_base_url,
+    start_sweeper,
+    trip_ttl_label,
+    user_agent,
 )
 from app.services.notifier import get_notifier_settings, queue_notification_event
 from app.time_utils import normalize_time_text, time_text_to_minutes
@@ -326,6 +336,20 @@ def update_security_settings(
     return response
 
 
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy_page(request: Request):
+    """Explain what the hosted app stores. A local install has nothing to declare."""
+    if not is_hosted():
+        return RedirectResponse("/", status_code=303)
+    return templates.TemplateResponse(request, "privacy.html", _template_context(request))
+
+
+@app.get("/healthz", include_in_schema=False)
+def health_check() -> PlainTextResponse:
+    """Answer the host's health check without touching any trip."""
+    return PlainTextResponse("OK")
+
+
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def pwa_manifest() -> FileResponse:
     """Serve the PWA manifest from the root so its scope covers the whole app."""
@@ -346,6 +370,8 @@ def on_startup() -> None:
     init_db()
     LOG_INFO("database ready — starting background fuel-price sync")
     threading.Thread(target=sync_fuel_prices, kwargs={"force": False}, daemon=True).start()
+    if is_hosted():
+        start_sweeper()
     LOG_INFO("startup complete — server is ready")
 
 
@@ -430,6 +456,8 @@ def _host_from_public_url(public_url: str | None) -> str:
 
 def _public_request_mode(request: Request) -> str | None:
     """Classify the request as guest/admin public access based on the saved hosts."""
+    if is_hosted():
+        return None
     sharing = get_app_settings().get("sharing", {})
     guest_host = _host_from_public_url(sharing.get("guest_public_base_url"))
     admin_host = _host_from_public_url(sharing.get("admin_public_base_url"))
@@ -555,6 +583,7 @@ def _base_template_context(request: Request) -> dict[str, object]:
         # Base context, not build_context: the guest invite form needs it too.
         "vehicle_types": VEHICLE_TYPES,
         "auth_enabled": is_password_set(),
+        "hosted": {"hours": trip_ttl_label(), "contact_url": os.environ.get("DMPROJECT_CONTACT_URL", "")} if is_hosted() else None,
         "is_authenticated": _is_authenticated(request),
         "t": lambda key, **kwargs: translate(current_language, key, **kwargs),
     }
@@ -679,7 +708,7 @@ def build_context(request: Request, **extra: object) -> dict[str, object]:
     driver_count = sum(1 for participant in participants if participant["has_car"])
     active_driver_count = sum(1 for participant in active_participants if participant["has_car"])
     defaults = get_app_settings()
-    guest_public_base_url = defaults.get("sharing", {}).get("guest_public_base_url", "")
+    guest_public_base_url = _guest_base_url(request)
     admin_public_base_url = defaults.get("sharing", {}).get("admin_public_base_url", "")
     current_dataset = get_current_dataset_context()
     trip_invites = []
@@ -1270,7 +1299,7 @@ def _fetch_tile_data_uri(tile_x: int, tile_y: int, zoom: int) -> str | None:
         return None
     tile_x = tile_x % max_tile
     url = f"https://tile.openstreetmap.org/{zoom}/{tile_x}/{tile_y}.png"
-    request = UrlRequest(url, headers={"User-Agent": "DMProjectLocalApp/0.1 (personal local planner)"})
+    request = UrlRequest(url, headers={"User-Agent": user_agent()})
     try:
         with urlopen(request, timeout=6) as response:  # pragma: no cover - network path
             content = response.read()
@@ -1440,6 +1469,13 @@ def _build_invite_message(invite: dict[str, object], public_link: str) -> str:
     return f"{invite['trip_name']}: {invite['destination_name']}{arrival}\n{public_link}"
 
 
+def _guest_base_url(request: Request) -> str:
+    """Return the address guest links start with, or an empty string when none is set."""
+    if is_hosted():
+        return public_base_url(request)
+    return str(get_app_settings().get("sharing", {}).get("guest_public_base_url", ""))
+
+
 def _build_invite_public_link(token: str, public_base_url: str | None) -> str:
     """Return the best externally shareable invite link available."""
     base = (public_base_url or "").strip().rstrip("/")
@@ -1454,7 +1490,7 @@ def invite_qr_code(invite_id: int, request: Request):
     invite = get_trip_invite(invite_id)
     if invite is None:
         return PlainTextResponse("Invite not found.", status_code=404)
-    guest_public_base_url = get_app_settings().get("sharing", {}).get("guest_public_base_url", "")
+    guest_public_base_url = _guest_base_url(request)
     link = _build_invite_public_link(
         str(invite["token"]),
         guest_public_base_url or str(request.base_url).rstrip("/"),
@@ -1631,6 +1667,8 @@ def create_or_update_participant(
         field_errors["outbound_time"] = "Outbound earliest time must be before outbound latest time."
     if return_earliest_value and return_latest_value and return_earliest_value > return_latest_value:
         field_errors["return_time"] = "Return earliest time must be before return latest time."
+    if is_hosted() and not participant_id.strip() and len(list_participants()) >= MAX_PEOPLE_PER_TRIP:
+        field_errors["name"] = "This trip is full."
     if field_errors:
         return _participant_form_error()
 
@@ -2080,7 +2118,7 @@ def review_invite(request: Request, invite_id: int):
     if invite is None:
         return HTMLResponse(_translate_request(request, "Invite not found."), status_code=404)
     responses = list_trip_responses(invite_id)
-    guest_public_base_url = get_app_settings().get("sharing", {}).get("guest_public_base_url", "")
+    guest_public_base_url = _guest_base_url(request)
     invite_link = _build_invite_public_link(str(invite["token"]), guest_public_base_url or str(request.base_url).rstrip("/"))
     return templates.TemplateResponse(
         request,
@@ -2315,6 +2353,8 @@ def submit_invite_form(
             status_code=400,
         )
     is_update = bool(response_token.strip())
+    if is_hosted() and get_trip_response_by_token(response_token.strip()) is None and len(list_trip_responses(int(invite["id"]))) >= MAX_PEOPLE_PER_TRIP:
+        return HTMLResponse(_translate_request(request, "This trip is full."), status_code=400)
     response = save_trip_response(
         invite_id=int(invite["id"]),
         response_token=response_token.strip() or None,
@@ -2659,3 +2699,7 @@ async def route_food_endpoint(request: Request):
     except FoodLookupUnavailable:
         return JSONResponse({"error": "unavailable", "results": []})
     return JSONResponse({"results": results})
+
+
+# Added last so it wraps every other middleware: they all read the visitor's trip.
+app.add_middleware(HostedTripMiddleware)

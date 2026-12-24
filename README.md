@@ -111,6 +111,9 @@ When the app is started with `start-app.cmd`, you also get desktop notifications
 guest opens an invite or sends a response. Tunnels and notifications are Windows-only for
 now; the app itself runs anywhere Python does.
 
+To run one copy for many people instead, with a separate trip for each visitor that is deleted
+after a day, see [docs/HOSTING.md](docs/HOSTING.md).
+
 ## Releases
 
 Releases are named after the people who worked this problem out before there were

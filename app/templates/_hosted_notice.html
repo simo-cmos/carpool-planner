@@ -1,0 +1,3 @@
+{% if hosted %}
+<p class="muted hosted-notice">{{ t("Trips here are deleted {hours} hours after their last change.", hours=hosted.hours) }} {% if hosted_guest %}{{ t("Your reply is deleted with the trip.") }}{% else %}<a href="/workspace/export">{{ t("Export backup") }}</a> {{ t("to keep yours and load it again later.") }}{% endif %} <a href="/privacy">{{ t("Privacy") }}</a></p>
+{% endif %}

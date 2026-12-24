@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from app.hosting import user_agent, wait_for_turn
 from core.config import ESTIMATED_AVERAGE_SPEED_KMH
 from core.logging_config import LOG_DEBUG
 
@@ -23,7 +24,6 @@ OVERPASS_URLS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
 ]
-USER_AGENT = "DMProjectLocalApp/0.1 (personal local planner)"
 _FOOD_CACHE_LIMIT = 12
 _food_overlay_cache: "OrderedDict[str, list[dict[str, Any]]]" = OrderedDict()
 
@@ -80,9 +80,10 @@ def find_food_along_route(route_geometry: list[list[float]], mode: str, max_dist
     for overpass_url in OVERPASS_URLS:
         request = Request(
             f"{overpass_url}?{urlencode({'data': query})}",
-            headers={"User-Agent": USER_AGENT},
+            headers={"User-Agent": user_agent()},
         )
         try:
+            wait_for_turn("overpass")
             with urlopen(request, timeout=14) as response:  # pragma: no cover - network path
                 payload = json.loads(response.read().decode("utf-8"))
                 break

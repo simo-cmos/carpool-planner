@@ -1,0 +1,10 @@
+// Runs on Cloudflare's free plan. Deploy steps: docs/HOSTING.md
+{
+  "name": "carpool-trip-store",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "TRIPS", "class_name": "Trip" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Trip"] }]
+}

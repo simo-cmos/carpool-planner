@@ -7,13 +7,14 @@ from typing import Any
 
 from core.logging_config import LOG_INFO
 
+from app.hosting import new_invite_token
 from app.database import execute, execute_insert, fetch_all, fetch_one
 from app.services.common import backup_current_workspace, load_workspace_snapshot, get_destination, set_current_dataset_context
 from app.services.participants import list_participants, save_participant
 from core.config import FUEL_TYPE_DEFAULT_CONSUMPTION, VEHICLE_TYPES
 
 
-def _generate_token(length: int = 9) -> str:
+def generate_token(length: int = 9) -> str:
     """Return a short URL-safe token."""
     return secrets.token_urlsafe(length).replace("-", "").replace("_", "")[: max(length, 6)]
 
@@ -23,7 +24,7 @@ def create_trip_invite(*, trip_name: str, deadline_at: str | None = None, notes:
     destination = get_destination()
     if destination is None:
         raise ValueError("Save a destination before creating an invite.")
-    token = _generate_token(12)
+    token = new_invite_token(generate_token(12))
     invite_id = execute_insert(
         """
         INSERT INTO trip_invites(
@@ -256,7 +257,7 @@ def save_trip_response(
     )
     existing = get_trip_response_by_token(response_token) if response_token else None
     if existing is None:
-        guest_token = _generate_token(16)
+        guest_token = generate_token(16)
         response_id = execute_insert(
             """
             INSERT INTO trip_responses(

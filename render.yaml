@@ -1,0 +1,29 @@
+# Free hosting on Render. Setup steps and settings: docs/HOSTING.md
+services:
+  - type: web
+    name: carpool-planner
+    runtime: python
+    plan: free
+    region: frankfurt
+    autoDeploy: false
+    buildCommand: pip install -r requirements.txt
+    # No access log: request addresses would contain what people search for.
+    startCommand: python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*' --no-access-log
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DMPROJECT_HOSTED
+        value: "1"
+      - key: DMPROJECT_TRIP_TTL_HOURS
+        value: "24"
+      - key: DMPROJECT_DATA_DIR
+        value: /tmp/carpool
+      - key: DMPROJECT_PUBLIC_URL
+        sync: false
+      - key: DMPROJECT_CONTACT_URL
+        sync: false
+      - key: DMPROJECT_STORE_URL
+        sync: false
+      - key: DMPROJECT_STORE_KEY
+        sync: false
