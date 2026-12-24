@@ -71,6 +71,7 @@ class RoadMatrix:
         matrix = build_route_matrix(list(unique.values()))
         self._distance = matrix.get("distance_km") or []
         self._duration = matrix.get("duration_min") or []
+        self.estimated = bool(matrix.get("estimated"))
 
     @staticmethod
     def _key(place: Location) -> tuple[float, float]:
@@ -410,7 +411,8 @@ def _hydrate_missing_route_timings(assignments, participants, destination, roads
         if duration_min is None:
             continue
         duration_min += PICKUP_STOP_MINUTES * len(assignment.passenger_indices)
-        inferred_departure_min = max(0.0, target_arrival_min - duration_min)
+        # Below zero is the evening before, for an arrival just after midnight.
+        inferred_departure_min = target_arrival_min - duration_min
         assignment.outbound_departure_time = format_minutes_as_time(inferred_departure_min)
         assignment.destination_arrival_time = format_minutes_as_time(inferred_departure_min + duration_min)
         assignment.pickup_schedule = []
@@ -1097,6 +1099,7 @@ def run_optimization() -> dict[str, Any]:
         "destination_data": asdict(destination),
         "fuel_prices": fuel_prices,
         "impact": build_impact_summary(participants, destination, best_result, roads),
+        "roads_estimated": roads.estimated,
     }
 
 

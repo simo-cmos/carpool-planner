@@ -318,7 +318,7 @@
     function routeToggleMarkup(route, index) {
         const drivingTime = durationText(route.duration_min);
         const passengerText = route.passenger_names.length
-            ? tr("{count} passengers", { count: route.passenger_names.length })
+            ? tr(route.passenger_names.length === 1 ? "1 passenger" : "{count} passengers", { count: route.passenger_names.length })
             : tr("Solo drive");
         return `
             <label class="route-toggle">
@@ -895,7 +895,7 @@
             .catch(() => showToast(tr("Could not copy the link"), true));
     });
 
-    document.querySelectorAll('form[action="/destination"], form[action="/participants"]').forEach((form) => {
+    document.querySelectorAll('form[action="/destination"], form[action="/participants"], form[action="/meetup-spots"]').forEach((form) => {
         form.addEventListener("submit", () => clearPendingSelection());
     });
 

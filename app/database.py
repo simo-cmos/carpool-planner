@@ -8,9 +8,10 @@ import sqlite3
 import stat
 import threading
 import shutil
+from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator
 
 from core.logging_config import LOG_INFO, LOG_DEBUG
 
@@ -366,6 +367,24 @@ def execute_insert(query: str, parameters: Iterable[Any] = ()) -> int:
         cursor = connection.execute(query, tuple(parameters))
         connection.commit()
         return int(cursor.lastrowid)
+
+
+@contextmanager
+def all_or_nothing() -> Iterator[None]:
+    """Put the whole database back as it was if the block fails halfway."""
+    ensure_schema_ready()
+    before = sqlite3.connect(":memory:")
+    try:
+        with closing(get_connection()) as connection:
+            connection.backup(before)
+        try:
+            yield
+        except Exception:
+            with closing(get_connection()) as connection:
+                before.backup(connection)
+            raise
+    finally:
+        before.close()
 
 
 def set_setting(key: str, value: Any) -> None:

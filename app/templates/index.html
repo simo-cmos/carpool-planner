@@ -345,7 +345,7 @@
                                                     {% for invite in trip_invites %}
                                                     <article class="mini-card compact-list-card">
                                                         <strong>{{ invite.trip_name }}</strong>
-                                                        <span class="muted">{{ invite.response_count }} {{ t("responses") }}{% if invite.imported_count %} · {{ invite.imported_count }} {{ t("imported") }}{% endif %}</span>
+                                                        <span class="muted">{% if invite.response_count == 1 %}{{ t("1 response") }}{% else %}{{ invite.response_count }} {{ t("responses") }}{% endif %}{% if invite.imported_count %} · {{ invite.imported_count }} {{ t("imported") }}{% endif %}</span>
                                                         <span class="muted">{{ invite.destination_name }}{% if invite.trip_date %} · {{ day(invite.trip_date) }}{% endif %}{% if invite.target_arrival_time %} · {{ t("arrival") }} {{ invite.target_arrival_time }}{% endif %}</span>
                                                         {% if invite.is_active_dataset %}
                                                         <span class="muted">
@@ -437,9 +437,9 @@
                                             </div>
                                             <p class="hint" title="{{ t('Filled automatically from the address search or a map click.') }}">{{ t("Optional") }}</p>
                                         </details>
-                                        <div class="inline-actions">
+                                        <div class="inline-actions form-wide">
                                             <button type="submit">{{ t("Save destination") }}</button>
-                                            <button type="submit" formaction="/destination/favorite">{{ t("Save as favorite") }}</button>
+                                            <button type="submit" class="secondary" formaction="/destination/favorite">{{ t("Save as favorite") }}</button>
                                         </div>
                                     </form>
                                     {% if field_errors.destination %}<p class="field-error">{{ field_errors.destination }}</p>{% endif %}
@@ -648,6 +648,7 @@
                         {% set best = namespace(index=0) %}
                         {% for trip in optimization.trip_results %}{% if trip.driver_set_name == optimization.best_result.driver_set_name %}{% set best.index = loop.index0 %}{% endif %}{% endfor %}
                         {% set best_index = best.index %}
+                        {% if optimization.roads_estimated %}<p class="roads-estimated"><span class="badge badge-warning">{{ t("Rough times") }}</span> {{ t("The road service did not answer, so distances and times are guesses along straight lines. Run the plan again in a minute.") }}</p>{% endif %}
                         {% if optimization.best_result %}
                         <article class="result-card best-plan-card">
                             <h3>{{ t("Best Plan:") }} {{ plan_title(optimization.best_result, optimization.participants) }}</h3>
@@ -926,6 +927,7 @@
                     <a class="button-link secondary-link" href="/share/current?route_set_index={{ share_route_set_index }}&download=true">{{ t("Download HTML") }}</a>
                 </div>
             </div>
+            {% if roads_estimated %}<p class="roads-estimated"><span class="badge badge-warning">{{ t("Rough times") }}</span> {{ t("The road service did not answer, so distances and times are guesses along straight lines. Run the plan again in a minute.") }}</p>{% endif %}
             <div class="saved-list">
                 <article class="mini-card driver-message letter">
                     <span class="stamp"><svg class="pic"><use href="#pic-stamp"/></svg></span>
@@ -1002,7 +1004,7 @@
                                 <span class="stamp"><svg class="pic"><use href="#pic-stamp"/></svg></span>
                                 <strong>{{ invite.trip_name }}</strong>
                                 <span class="muted">{{ invite.destination_name }}{% if invite.trip_date %} - {{ day(invite.trip_date) }}{% endif %}{% if invite.target_arrival_time %} - {{ t("arrival") }} {{ invite.target_arrival_time }}{% endif %}</span>
-                                <span class="muted">{{ invite.response_count }} {{ t("responses") }}{% if invite.imported_count %} - {{ invite.imported_count }} {{ t("imported") }}{% endif %}</span>
+                                <span class="muted">{% if invite.response_count == 1 %}{{ t("1 response") }}{% else %}{{ invite.response_count }} {{ t("responses") }}{% endif %}{% if invite.imported_count %} - {{ invite.imported_count }} {{ t("imported") }}{% endif %}</span>
                                 <span class="muted invite-link">{{ invite.public_link }}</span>
                                 <div class="inline-actions">
                                     <a class="button-link secondary-link" href="/invite/{{ invite.token }}" target="_blank" rel="noopener">{{ t("Open form") }}</a>
@@ -1160,6 +1162,7 @@
                 "Pickup": {{ t("Pickup") | tojson }},
                 "Food stop": {{ t("Food stop") | tojson }},
                 "Solo drive": {{ t("Solo drive") | tojson }},
+                "1 passenger": {{ t("1 passenger") | tojson }},
                 "{count} passengers": {{ t("{count} passengers") | tojson }},
                 "Best plan": {{ t("Best plan") | tojson }},
                 "Run the plan to see routes on the map.": {{ t("Run the plan to see routes on the map.") | tojson }},

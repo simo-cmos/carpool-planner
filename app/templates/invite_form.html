@@ -78,8 +78,8 @@
                                 <button type="button" class="secondary" id="check-address">{{ t("Check address") }}</button>
                                 <button type="button" class="secondary" id="use-my-location">{{ t("Use my location") }}</button>
                             </div>
-                            <div class="guest-form-span-2 address-matches" id="address-matches" hidden></div>
                             <span class="muted guest-form-span-2" id="use-my-location-status" aria-live="polite"></span>
+                            <div class="guest-form-span-2 address-matches" id="address-matches" hidden></div>
                         </div>
                     </section>
 
@@ -288,6 +288,7 @@
             const addressInput = document.querySelector('input[name="address_text"]');
             const latitudeInput = document.querySelector('input[name="latitude"]');
             const longitudeInput = document.querySelector('input[name="longitude"]');
+            const locationNameInput = document.querySelector('input[name="location_name"]');
             const checkButton = document.getElementById("check-address");
             const matches = document.getElementById("address-matches");
             const vehicleSelect = document.querySelector('select[name="vehicle_type"]');
@@ -297,6 +298,7 @@
             addressInput.addEventListener("input", () => {
                 latitudeInput.value = "";
                 longitudeInput.value = "";
+                locationNameInput.value = "";
                 matches.hidden = true;
                 setStatus("");
             });
@@ -315,6 +317,7 @@
                 matches.replaceChildren();
                 try {
                     const response = await fetch(`/api/search-address?query=${encodeURIComponent(query)}`);
+                    if (!response.ok) throw new Error("address search failed");
                     const results = (await response.json()).results || [];
                     results.forEach((result) => {
                         const option = document.createElement("button");
@@ -333,7 +336,7 @@
                     matches.hidden = !results.length;
                     setStatus(results.length ? {{ t("Pick the right one:")|tojson }} : {{ t("No match. Try adding the town.")|tojson }});
                 } catch (_error) {
-                    setStatus({{ t("No match. Try adding the town.")|tojson }});
+                    setStatus({{ t("Address search is busy. You can still send your address as typed.")|tojson }});
                 }
                 checkButton.disabled = false;
             });

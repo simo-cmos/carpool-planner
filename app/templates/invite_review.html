@@ -18,12 +18,17 @@
                 <span class="muted">{{ invite_link }}</span>
                 <span class="muted">{{ invite.destination_name }}{% if invite.trip_date %} · {{ day(invite.trip_date) }}{% endif %}{% if invite.target_arrival_time %} · {{ t("Target arrival") }} {{ invite.target_arrival_time }}{% endif %}</span>
             </article>
+            {% set to_import = responses | rejectattr('status', 'equalto', 'imported') | list %}
             <div class="inline-actions">
-                <a class="button-link" href="/">{{ t("Back to planner") }}</a>
+                {% if to_import %}
+                <form method="post" action="/invites/{{ invite.id }}/import-all"><button type="submit">{{ t("Import all submitted") }}</button></form>
+                <a class="button-link secondary-link" href="/plan?tab=people">{{ t("Back to planner") }}</a>
+                {% else %}
+                <a class="button-link" href="/plan?tab=people">{{ t("Back to planner") }}</a>
+                {% endif %}
                 <a class="button-link secondary-link" href="{{ invite_link }}" target="_blank" rel="noopener">{{ t("Open guest form") }}</a>
                 <a class="button-link secondary-link" href="{{ whatsapp_url }}" target="_blank" rel="noopener">{{ t("Share on WhatsApp") }}</a>
-                <form method="post" action="/invites/{{ invite.id }}/use-as-workspace"><button type="submit" data-confirm="Replace the current working dataset with this guest session? Your current workspace will be backed up automatically.">{{ t("Use as working dataset") }}</button></form>
-                <form method="post" action="/invites/{{ invite.id }}/import-all"><button type="submit">{{ t("Import all submitted") }}</button></form>
+                {% if responses %}<form method="post" action="/invites/{{ invite.id }}/use-as-workspace"><button type="submit" class="secondary" data-confirm="{{ t('Replace everyone in the current trip with these guests? Your current trip is saved first.') }}">{{ t("Start a trip with only these guests") }}</button></form>{% endif %}
             </div>
         </section>
 
@@ -76,5 +81,12 @@
             {% endif %}
         </section>
     </main>
+    <script>
+        document.querySelectorAll("[data-confirm]").forEach((button) => {
+            button.addEventListener("click", (event) => {
+                if (!window.confirm(button.dataset.confirm)) event.preventDefault();
+            });
+        });
+    </script>
 </body>
 </html>

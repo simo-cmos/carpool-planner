@@ -282,7 +282,7 @@ class CarpoolModel:
             departures = np.column_stack([departures, self.target - duration])
         # Orders without any fixed time leave whenever they like.
         usable = np.isfinite(departures)
-        departures = np.clip(np.where(usable, departures, 0.0), 0.0, 1439.0)
+        departures = np.clip(np.where(usable, departures, 0.0), -1440.0, 1439.0)  # below zero is the evening before
         missed = np.zeros(departures.shape)
         for position in range(people.shape[1]):
             at = departures + offsets[:, position, None]

@@ -223,7 +223,7 @@ class CarpoolProblem:
             departures.add(self.target - duration)
         best = float("inf")
         for departure in departures:
-            departure = min(max(departure, 0.0), 1439.0)
+            departure = min(max(departure, -1440.0), 1439.0)  # below zero is the evening before
             missed = sum(
                 max(low - departure - offset, 0.0) + max(departure + offset - high, 0.0) for offset, low, high in timed
             )
