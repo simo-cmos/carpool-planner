@@ -470,10 +470,6 @@ th {
     height: auto;
 }
 
-.share-map {
-    min-height: 360px;
-}
-
 .planner-map {
     width: 100%;
     min-height: 480px;
@@ -1694,7 +1690,7 @@ th {
     border: 1.5px solid var(--line-strong);
     border-radius: var(--radius-sm);
     /* The green fill is sized by --vote-share; the track stays paper. */
-    background: var(--sign-green) no-repeat, var(--paper);
+    background: linear-gradient(var(--sign-green), var(--sign-green)) no-repeat, linear-gradient(var(--paper), var(--paper));
     background-size: var(--vote-share, 0%) 100%, 100% 100%;
 }
 
@@ -2130,9 +2126,9 @@ th {
     position: absolute; top: 22px; right: 46px;
     width: 64px; height: 64px; padding: 8px;
     display: grid; place-items: center; text-align: center; overflow: hidden;
-    border: 2px solid var(--asphalt); border-radius: 50%;
-    box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5.5px var(--asphalt);
-    font: 700 8px/1.15 var(--font-display); color: var(--asphalt);
+    border: 2px solid var(--ink); border-radius: 50%;
+    box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5.5px var(--ink);
+    font: 700 8px/1.15 var(--font-display); color: var(--ink);
     transform: rotate(-14deg); opacity: 0.75;
 }
 .empty-postbox .pic { font-size: 28px; color: var(--sign-red); vertical-align: -0.35em; margin-right: 4px; }

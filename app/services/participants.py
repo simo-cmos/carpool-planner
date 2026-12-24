@@ -9,6 +9,7 @@ from typing import Any
 
 from core.logging_config import LOG_INFO, LOG_DEBUG
 from app.database import execute, execute_insert, fetch_all, fetch_one
+from app.hosting import MAX_PEOPLE_PER_TRIP, is_hosted
 from app.time_utils import normalize_time_text, summarize_participant_time_preferences
 from core.config import VEHICLE_TYPES
 
@@ -248,6 +249,12 @@ def export_participants_csv() -> str:
     return buffer.getvalue()
 
 
+def check_coordinates(latitude: float, longitude: float) -> None:
+    """Refuse points that are not on the map. NaN fails both comparisons."""
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        raise ValueError("Latitude must be between -90 and 90, and longitude between -180 and 180.")
+
+
 def import_participants_csv(csv_text: str, replace_existing: bool = False) -> dict[str, Any]:
     """Import participants from CSV text with row-level validation details."""
     LOG_INFO(f"importing participants from CSV — replace_existing={replace_existing}")
@@ -265,6 +272,7 @@ def import_participants_csv(csv_text: str, replace_existing: bool = False) -> di
         try:
             if not (row.get("name") or "").strip():
                 raise ValueError("name is required")
+            check_coordinates(float(row["latitude"]), float(row["longitude"]))
             valid_rows.append(
                 {
                     "name": row["name"].strip(),
@@ -300,6 +308,9 @@ def import_participants_csv(csv_text: str, replace_existing: bool = False) -> di
 
     if errors:
         raise ValueError("CSV import failed:\n" + "\n".join(errors[:10]))
+    kept = 0 if replace_existing else len(list_participants())
+    if is_hosted() and kept + len(valid_rows) > MAX_PEOPLE_PER_TRIP:
+        raise ValueError("This trip is full.")
     if replace_existing:
         execute("DELETE FROM participants")
         _clear_dataset_context()

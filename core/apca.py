@@ -605,7 +605,7 @@ class APCAAlgorithm:
         """Pick the shift that minimizes time-window violation."""
         if not candidates:
             return None, 0.0
-        unique_candidates = sorted({max(0.0, min(1439.0, candidate)) for candidate in candidates})
+        unique_candidates = sorted({max(-1440.0, min(1439.0, candidate)) for candidate in candidates})
         best_shift = unique_candidates[0]
         best_score = scorer(best_shift)
         for candidate in unique_candidates[1:]:

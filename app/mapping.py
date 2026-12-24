@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
+from math import inf
+from time import monotonic
 from typing import Any
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -21,6 +23,8 @@ OSRM_ROUTE_URL = "https://router.project-osrm.org/route/v1/driving"
 OSRM_TABLE_URL = "https://router.project-osrm.org/table/v1/driving"
 logger = logging.getLogger(__name__)
 _REVERSE_CACHE = MemoryCache()
+# How long straight-line guesses stand in for the road service before it is asked again.
+ESTIMATE_SECONDS = 30
 _ROUTE_PREVIEW_CACHE: dict[str, dict[str, Any]] = {}
 _ROUTE_MATRIX_CACHE: dict[str, dict[str, Any]] = {}
 
@@ -99,8 +103,9 @@ def build_route_preview(stops: list[Location]) -> dict[str, Any]:
         }
 
     cache_key = _route_cache_key(stops)
-    if cache_key in _ROUTE_PREVIEW_CACHE:
-        return _ROUTE_PREVIEW_CACHE[cache_key]
+    remembered = _recall(_ROUTE_PREVIEW_CACHE, cache_key)
+    if remembered is not None:
+        return remembered
 
     coord_string = ";".join(f"{stop.longitude},{stop.latitude}" for stop in stops)
     params = urlencode({"overview": "full", "geometries": "geojson", "steps": "false"})
@@ -116,39 +121,11 @@ def build_route_preview(stops: list[Location]) -> dict[str, Any]:
     except Exception as exc:
         logger.warning("OSRM route preview failed, falling back to straight lines: %s", exc)
         # Fallback: keep the route visible even if OSRM is unreachable.
-        result = {
-            "geometry": [[stop.latitude, stop.longitude] for stop in stops],
-            "distance_km": sum(
-                _euclidean_km(stops[index], stops[index + 1])
-                for index in range(len(stops) - 1)
-            ),
-            "duration_min": _fallback_duration_minutes(stops),
-            "leg_durations_min": _fallback_leg_durations(stops),
-            "leg_distances_km": [
-                _euclidean_km(stops[index], stops[index + 1])
-                for index in range(len(stops) - 1)
-            ],
-        }
-        _remember_preview(cache_key, result)
-        return result
+        return _straight_preview(cache_key, stops)
 
     routes = payload.get("routes") or []
     if not routes:
-        result = {
-            "geometry": [[stop.latitude, stop.longitude] for stop in stops],
-            "distance_km": sum(
-                _euclidean_km(stops[index], stops[index + 1])
-                for index in range(len(stops) - 1)
-            ),
-            "duration_min": _fallback_duration_minutes(stops),
-            "leg_durations_min": _fallback_leg_durations(stops),
-            "leg_distances_km": [
-                _euclidean_km(stops[index], stops[index + 1])
-                for index in range(len(stops) - 1)
-            ],
-        }
-        _remember_preview(cache_key, result)
-        return result
+        return _straight_preview(cache_key, stops)
 
     route = routes[0]
     coordinates = route["geometry"]["coordinates"]
@@ -170,8 +147,9 @@ def build_route_matrix(stops: list[Location]) -> dict[str, Any]:
     if not stops:
         return {"distance_km": [], "duration_min": []}
     cache_key = _route_cache_key(stops)
-    if cache_key in _ROUTE_MATRIX_CACHE:
-        return _ROUTE_MATRIX_CACHE[cache_key]
+    remembered = _recall(_ROUTE_MATRIX_CACHE, cache_key)
+    if remembered is not None:
+        return remembered
     coord_string = ";".join(f"{stop.longitude},{stop.latitude}" for stop in stops)
     params = urlencode({"annotations": "duration,distance"})
     request = Request(
@@ -211,9 +189,32 @@ def build_route_matrix(stops: list[Location]) -> dict[str, Any]:
             duration_row.append((distance_km / 42.0) * 60.0 if distance_km > 0 else 0.0)
         fallback_distance.append(distance_row)
         fallback_duration.append(duration_row)
-    result = {"distance_km": fallback_distance, "duration_min": fallback_duration}
+    result = {"distance_km": fallback_distance, "duration_min": fallback_duration, "estimated": True}
+    result["retry_at"] = monotonic() + ESTIMATE_SECONDS
     _remember_matrix(cache_key, result)
     return result
+
+
+def _straight_preview(cache_key: str, stops: list[Location]) -> dict[str, Any]:
+    """Keep the route visible as straight lines while the road service does not answer."""
+    leg_km = [_euclidean_km(start, end) for start, end in zip(stops, stops[1:])]
+    result = {
+        "geometry": [[stop.latitude, stop.longitude] for stop in stops],
+        "distance_km": sum(leg_km),
+        "duration_min": _fallback_duration_minutes(stops),
+        "leg_durations_min": _fallback_leg_durations(stops),
+        "leg_distances_km": leg_km,
+        "estimated": True,
+        "retry_at": monotonic() + ESTIMATE_SECONDS,
+    }
+    _remember_preview(cache_key, result)
+    return result
+
+
+def _recall(cache: dict[str, dict[str, Any]], cache_key: str) -> dict[str, Any] | None:
+    """Return a remembered answer. A straight-line guess only counts for a short while."""
+    result = cache.get(cache_key)
+    return result if result is not None and monotonic() < result.get("retry_at", inf) else None
 
 
 def _euclidean_km(first: Location, second: Location) -> float:

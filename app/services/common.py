@@ -15,7 +15,8 @@ from core.utils import get_sample_data
 
 from app.database import execute, fetch_one, get_setting, set_setting
 from app.geocoding import geocode_address
-from app.services.participants import list_participants, save_participant
+from app.hosting import MAX_PEOPLE_PER_TRIP, is_hosted
+from app.services.participants import check_coordinates, list_participants, save_participant
 from app.services.settings import get_app_settings
 from app.time_utils import time_text_to_minutes
 
@@ -321,6 +322,7 @@ def resolve_location_input(
     cleaned_name = name.strip()
     cleaned_address = (address_text or "").strip()
     if latitude is not None and longitude is not None:
+        check_coordinates(latitude, longitude)
         return {
             "name": cleaned_name or fallback_name,
             "latitude": latitude,
@@ -552,6 +554,8 @@ def validate_ready_state(
     """Validate that the user entered enough information to run the algorithms."""
     if len(participants) < 2:
         raise ValueError("Add at least two participants before running the planner.")
+    if is_hosted() and len(participants) > MAX_PEOPLE_PER_TRIP:
+        raise ValueError("This trip is full.")
     if destination is None:
         raise ValueError("Set a destination before running the planner.")
     if not any(participant.can_drive for participant in participants):
@@ -618,6 +622,7 @@ def serialize_optimization(payload: dict[str, Any]) -> dict[str, Any]:
         "plan_preference": payload.get("plan_preference", "efficiency"),
         "fuel_prices": payload.get("fuel_prices", {}),
         "impact": payload.get("impact"),
+        "roads_estimated": bool(payload.get("roads_estimated")),
     }
 
 

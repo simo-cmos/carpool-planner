@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from typing import Any
 
 from core.logging_config import LOG_INFO
-from app.database import execute, execute_insert, fetch_all, fetch_one, get_setting, set_setting
+from app.database import all_or_nothing, execute, execute_insert, fetch_all, fetch_one, get_setting, set_setting
 from app.hosting import MAX_PEOPLE_PER_TRIP, is_hosted, new_invite_token
 from app.services.common import (
     backup_current_workspace,
+    check_coordinates,
     current_workspace_key,
     current_workspace_snapshot,
     get_cached_optimization_result,
@@ -134,8 +136,19 @@ def import_workspace_backup(payload_json: str) -> dict[str, int]:
     ):
         raise ValueError("That backup has too many people for the shared version.")
 
+    try:
+        with all_or_nothing():
+            return _load_backup(payload, workspace)
+    except (AttributeError, KeyError, TypeError, ValueError, sqlite3.Error) as error:
+        raise ValueError("That trip file is damaged, so nothing was changed.") from error
+
+
+def _load_backup(payload: dict[str, Any], workspace: dict[str, Any]) -> dict[str, int]:
+    """Replace the current trip and add the saved invites, places, crews and past trips."""
     LOG_INFO("importing workspace backup")
     backup_current_workspace("import_workspace_backup")
+    for person in workspace["participants"]:
+        check_coordinates(float(person["latitude"]), float(person["longitude"]))
     new_ids = load_workspace_snapshot(workspace)
     if isinstance(payload.get("plan"), dict):
         # People keep their order on import, so the saved plan still fits them.

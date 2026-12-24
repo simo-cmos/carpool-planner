@@ -142,12 +142,14 @@ from core.config import DEFAULT_SOLVER, FUEL_TYPES, FUEL_TYPE_DEFAULT_CONSUMPTIO
 
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+# An empty database field is None; without this a form would show the word "None".
+templates.env.finalize = lambda value: "" if value is None else value
 logger = logging.getLogger(__name__)
 FLASH_MESSAGES = {
     "destination-saved": "Destination saved.",
     "destination-favorite-saved": "Destination saved to favorites.",
     "selection-completed": "Driver selection completed.",
-    "optimization-completed": "Full optimization completed.",
+    "optimization-completed": "Your plan is ready.",
     "workspace-backup-restored": "Undid the last replace. Your previous trip is back.",
     "history-duplicated": "Latest past trip loaded. Your previous trip was saved first.",
     "history-restored": "Past trip loaded. Your previous trip was saved first.",
@@ -164,7 +166,7 @@ FLASH_MESSAGES = {
     "workspace-imported": "Trip file opened. Your previous trip was saved first.",
 }
 LANGUAGE_COOKIE_NAME = "dmproject_lang"
-STATIC_ASSET_VERSION = "20261224-ux5"
+STATIC_ASSET_VERSION = "20261224-ux6"
 FOOD_STOP_VOTE_OPTIONS = {
     "mcdonalds": "🍟 McDonald's",
     "burger_king": "🍔 Burger King",
@@ -590,7 +592,10 @@ def _base_template_context(request: Request) -> dict[str, object]:
         "es": "🇪🇸",
     }
     redirect_to = request.url.path
-    if request.url.query:
+    if request.method != "GET" and not redirect_to.startswith(("/invite/", "/login")):
+        # A form that failed is shown at its own address, which cannot be opened again.
+        redirect_to = _build_page_url(_infer_request_page(request))
+    elif request.url.query:
         redirect_to = f"{redirect_to}?{request.url.query}"
     return {
         "request": request,
@@ -632,10 +637,7 @@ def _redirect_to_page(
 @app.post("/language")
 def update_language(request: Request, language: str = Form("en"), redirect_to: str = Form("/")):
     """Persist the selected UI language in a cookie and return to the current page."""
-    target = redirect_to.strip() or "/"
-    if not target.startswith("/"):
-        target = "/"
-    response = RedirectResponse(target, status_code=303)
+    response = RedirectResponse(_safe_next_target(redirect_to), status_code=303)
     response.set_cookie(LANGUAGE_COOKIE_NAME, normalize_language(language), max_age=60 * 60 * 24 * 365, samesite="lax")
     return response
 
@@ -1052,6 +1054,7 @@ def _render_app_page(request: Request, page: str):
     group_message = ""
     share_route_set_index = 0
     guest_plan_state = "hidden"
+    roads_estimated = False
     if page == "share" and current_plan() is not None:
         shared_optimization, chosen_trip, chosen_index = _resolve_share_context(None)
         if chosen_trip is not None:
@@ -1059,6 +1062,7 @@ def _render_app_page(request: Request, page: str):
             share_plan_title = plan_title(chosen_trip, shared_optimization["participants"])
             group_message = _build_share_summary(chosen_trip, shared_optimization, get_destination(), _get_request_language(request))
             share_route_set_index = chosen_index
+            roads_estimated = bool(shared_optimization.get("roads_estimated"))
             guest_plan_state = guest_plan_status()
             invites, guest_base_url = list_trip_invites(), _guest_base_url(request)
             if guest_plan_state == "current" and len(invites) == 1 and guest_base_url:
@@ -1078,6 +1082,7 @@ def _render_app_page(request: Request, page: str):
         group_message=group_message,
         share_route_set_index=share_route_set_index,
         guest_plan_state=guest_plan_state,
+        roads_estimated=roads_estimated,
         share_postmark_date=date.today().strftime("%d.%m.%Y"),
     )
 

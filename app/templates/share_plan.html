@@ -39,7 +39,7 @@
         }
         .action.secondary {
             background: var(--paper);
-            color: var(--sign-green);
+            color: var(--sign-green-ink);
         }
         .summary-block {
             display: grid;
@@ -47,7 +47,6 @@
         }
         .share-map {
             width: 100%;
-            min-height: 360px;
         }
         .legend-chip {
             width: 12px;
@@ -62,9 +61,6 @@
         }
         .report-hero {
             border-color: var(--sign-green);
-        }
-        @media (max-width: 720px) {
-            .share-map { min-height: 280px; }
         }
     </style>
 </head>
@@ -99,7 +95,7 @@
         <section class="panel">
             <h2>{{ t("Share Summary") }}</h2>
             <div class="summary-block">
-                <textarea id="share-summary" class="text-share" readonly>{{ share_summary }}</textarea>
+                <textarea id="share-summary" aria-label="{{ t("Share Summary") }}" class="text-share" readonly>{{ share_summary }}</textarea>
             </div>
         </section>
 
@@ -137,7 +133,7 @@
                 <article class="result-card">
                     <h3>{{ optimization.participants[assignment.driver_index].name }}</h3>
                     <div class="badge-row">
-                        <span class="badge">{{ assignment.passenger_indices|length }} {{ t("passengers") }}</span>
+                        <span class="badge">{% if assignment.passenger_indices|length == 1 %}{{ t("1 passenger") }}{% else %}{{ assignment.passenger_indices|length }} {{ t("passengers") }}{% endif %}</span>
                         <span class="badge">{{ '%.2f'|format(assignment.route_distance_km) }} km</span>
                         <span class="badge">EUR {{ '%.2f'|format(assignment.route_cost_eur) }}</span>
                         <span class="badge">{{ t("Fuel EUR") }} {{ '%.2f'|format(assignment.fuel_cost_eur) }}</span>
