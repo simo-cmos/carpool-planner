@@ -101,6 +101,7 @@ from app.services import (
     get_trip_response_by_token,
     get_trip_history_entry,
     get_workspace_backup,
+    delete_trip_response,
     import_all_trip_responses,
     import_trip_response,
     import_workspace_backup,
@@ -112,6 +113,7 @@ from app.services import (
     list_saved_destinations,
     list_trip_invites,
     list_trip_responses,
+    set_trip_invite_open,
     list_trip_history,
     load_sample_dataset,
     load_invite_session_into_workspace,
@@ -166,7 +168,7 @@ FLASH_MESSAGES = {
     "workspace-imported": "Trip file opened. Your previous trip was saved first.",
 }
 LANGUAGE_COOKIE_NAME = "dmproject_lang"
-STATIC_ASSET_VERSION = "20261224-ux6"
+STATIC_ASSET_VERSION = "20261224-ux7"
 FOOD_STOP_VOTE_OPTIONS = {
     "mcdonalds": "🍟 McDonald's",
     "burger_king": "🍔 Burger King",
@@ -792,7 +794,6 @@ def build_context(request: Request, **extra: object) -> dict[str, object]:
     pending_guest_replies = sum(
         max(int(invite.get("response_count") or 0) - int(invite.get("imported_count") or 0), 0)
         for invite in trip_invites
-        if invite.get("status") == "open"
     )
     return {
         "participants": participants,
@@ -2060,6 +2061,36 @@ def import_all_invite_responses(request: Request, invite_id: int):
     return RedirectResponse(f"/invites/{invite_id}", status_code=303)
 
 
+@app.post("/invites/{invite_id}/responses/{response_id}/delete")
+def delete_invite_response(request: Request, invite_id: int, response_id: int):
+    """Delete one guest reply."""
+    try:
+        delete_trip_response(invite_id, response_id)
+    except ValueError as error:
+        return render_home(request, status_code=404, error=str(error), scroll_target="guest-invites-panel")
+    return RedirectResponse(f"/invites/{invite_id}", status_code=303)
+
+
+@app.post("/invites/{invite_id}/close")
+def close_invite(request: Request, invite_id: int):
+    """Stop taking replies for one invite."""
+    return _set_invite_open(request, invite_id, is_open=False)
+
+
+@app.post("/invites/{invite_id}/reopen")
+def reopen_invite(request: Request, invite_id: int):
+    """Take replies again for one invite."""
+    return _set_invite_open(request, invite_id, is_open=True)
+
+
+def _set_invite_open(request: Request, invite_id: int, *, is_open: bool):
+    try:
+        set_trip_invite_open(invite_id, is_open)
+    except ValueError as error:
+        return render_home(request, status_code=404, error=str(error), scroll_target="guest-invites-panel")
+    return RedirectResponse(f"/invites/{invite_id}", status_code=303)
+
+
 @app.post("/invites/{invite_id}/use-as-workspace")
 def use_invite_as_workspace(request: Request, invite_id: int):
     """Replace the live workspace with one invite session dataset."""
@@ -2088,6 +2119,23 @@ def invite_form(request: Request, token: str, response_token: str = ""):
             field_error=None,
             saved_meetup_spots=list_saved_meetup_spots(),
         ),
+    )
+
+
+def _render_empty_invite_form(request: Request, invite: dict[str, object], *, status_code: int, reply_gone: bool = False):
+    """Show the guest page without a reply: the invite is closed, or the reply was deleted."""
+    return templates.TemplateResponse(
+        request,
+        "invite_form.html",
+        _template_context(
+            request,
+            invite=invite,
+            response_data=None,
+            field_error=None,
+            reply_gone=reply_gone,
+            saved_meetup_spots=list_saved_meetup_spots(),
+        ),
+        status_code=status_code,
     )
 
 
@@ -2125,7 +2173,7 @@ def submit_invite_form(
     if invite is None:
         return HTMLResponse(_translate_request(request, "Invite not found."), status_code=404)
     if invite.get("status") != "open":
-        return HTMLResponse(_translate_request(request, "This invite is no longer accepting responses."), status_code=400)
+        return _render_empty_invite_form(request, invite, status_code=400)
     response_stub = {
         "response_token": response_token,
         "name": name,
@@ -2308,7 +2356,7 @@ def invite_preview(request: Request, token: str, response_token: str):
         return HTMLResponse(_translate_request(request, "Invite not found."), status_code=404)
     response_data = get_trip_response_by_token(response_token)
     if response_data is None or int(response_data["invite_id"]) != int(invite["id"]):
-        return HTMLResponse(_translate_request(request, "Response not found."), status_code=404)
+        return _render_empty_invite_form(request, invite, status_code=404, reply_gone=True)
     responses = list_trip_responses(int(invite["id"]))
     return templates.TemplateResponse(
         request,

@@ -16,7 +16,7 @@
                     <div class="guest-invite-hero-copy">
                         <p class="eyebrow">{{ t("You are invited") }}</p>
                         <h1>{{ invite.trip_name }}</h1>
-                        <p class="lede">{{ t("Tell us where you start from. It takes about a minute.") }}</p>
+                        {% if invite.status == "open" %}<p class="lede">{{ t("Tell us where you start from. It takes about a minute.") }}</p>{% endif %}
                     </div>
                 </div>
                 <div class="guest-invite-hero-grid">
@@ -48,11 +48,19 @@
                 </div>
             </header>
 
-            {% if not response_data %}
+            {% if reply_gone %}
+            <section class="banner error">{{ t("Your earlier reply is no longer here.") }}{% if invite.status == "open" %} {{ t("You can send a new one below.") }}{% endif %}</section>
+            {% elif not response_data or invite.status != "open" %}
             <section class="banner success" id="earlier-reply" hidden>{{ t("You already replied from this device.") }} <a href="#">{{ t("See your reply and your ride") }}</a></section>
             {% endif %}
             {% if field_error %}<section class="banner error">{{ field_error }}</section>{% endif %}
 
+            {% if invite.status != "open" %}
+            <section class="panel">
+                <h2>{{ t("This invite is closed") }}</h2>
+                <p>{{ t("The organizer is not taking more replies. If you still want to come, ask them directly.") }}</p>
+            </section>
+            {% else %}
             <div class="guest-invite-layout guest-single">
                 <form method="post" action="/invite/{{ invite.token }}" class="guest-invite-form" id="guest-invite-form">
                     <input type="hidden" name="response_token" value="{{ response_data.response_token if response_data else '' }}">
@@ -207,10 +215,18 @@
                 </form>
 
             </div>
+            {% endif %}
         </div>
         {% with hosted_guest = true %}{% include "_hosted_notice.html" %}{% endwith %}
     </main>
     <script>
+        {% if reply_gone %}
+        try {
+            localStorage.removeItem({{ ("dm-reply-" ~ invite.token)|tojson }});
+        } catch (_error) {
+            /* storage is blocked: there is nothing to forget */
+        }
+        {% endif %}
         (function () {
             const banner = document.getElementById("earlier-reply");
             if (!banner) return;
@@ -224,6 +240,7 @@
             banner.querySelector("a").href = {{ ("/invite/" ~ invite.token ~ "/preview?response_token=")|tojson }} + encodeURIComponent(reply);
             banner.hidden = false;
         }());
+        {% if invite.status == "open" %}
         (function () {
             const pickupModeSelect = document.getElementById("pickup-mode-select");
             const meetupFields = document.getElementById("meetup-fields");
@@ -380,6 +397,7 @@
                 );
             });
         }());
+        {% endif %}
     </script>
 </body>
 </html>

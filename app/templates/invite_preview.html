@@ -66,10 +66,14 @@
         <section class="panel">
             <h2>{{ t("Your reply") }}</h2>
             <p>{{ response_data.address_text or response_data.location_name }}<br><span class="muted">{{ t("Can drive") if response_data.has_car else t("Passenger only") }}</span></p>
+            {% if invite.status == "open" %}
             <div class="inline-actions">
                 <a class="button-link secondary-link" href="/invite/{{ invite.token }}?response_token={{ response_data.response_token }}">{{ t("Edit my details") }}</a>
             </div>
-            {% if ride %}<p class="muted">{{ t("If you change something now, tell the organizer too, so the plan can be updated.") }}</p>{% endif %}
+            {% else %}
+            <p class="muted">{{ t("This invite is closed, so you can no longer change your reply here. Tell the organizer if something changed.") }}</p>
+            {% endif %}
+            {% if ride and invite.status == "open" %}<p class="muted">{{ t("If you change something now, tell the organizer too, so the plan can be updated.") }}</p>{% endif %}
         </section>
         </div>
         {% with hosted_guest = true %}{% include "_hosted_notice.html" %}{% endwith %}
