@@ -24,9 +24,10 @@ class FoodSearchTests(unittest.TestCase):
     def setUp(self) -> None:
         pois._food_overlay_cache.clear()
         self.queries: list[str] = []
-        waiting = patch("app.pois.wait_for_turn")
-        waiting.start()
-        self.addCleanup(waiting.stop)
+        for name in ("wait_for_turn", "sleep"):
+            waiting = patch(f"app.pois.{name}")
+            waiting.start()
+            self.addCleanup(waiting.stop)
 
     def _search(self, places, mode: str, routes=None):
         def answer(request, timeout):
@@ -69,34 +70,33 @@ class FoodSearchTests(unittest.TestCase):
         between = _node(44.5, 11.5, amenity="fast_food", name="Between Pizza")
         self.assertEqual(self._search([between], "pizza", [NORTH_ROAD, EAST_ROAD]), [])
 
-    def test_query_asks_only_for_the_wanted_kind_and_stays_short(self) -> None:
+    def test_query_covers_every_car_and_stays_short(self) -> None:
         long_road = [[44.0 + step / 10_000, 11.0] for step in range(5000)]
         self._search([], "pizza", [long_road, EAST_ROAD])
-        self._search([], "service_area")
-        pizza, services = self.queries
-        self.assertIn("pizz", pizza)
-        self.assertNotIn("kebab", pizza)
-        self.assertEqual(pizza.count("around:3000"), 2)
-        self.assertLess(len(pizza), 3000)
-        self.assertIn('"highway"="services"', services)
-        self.assertNotIn("amenity", services)
+        [query] = self.queries
+        self.assertEqual(query.count("around:3000"), 6)
+        self.assertLess(len(query), 8000)
+        for wanted in ("pizz", "kebab", '"highway"="services"'):
+            self.assertIn(wanted, query)
 
-    def test_same_search_is_answered_from_memory(self) -> None:
-        self._search([], "kebab")
-        self._search([], "kebab")
+    def test_another_kind_on_the_same_road_needs_no_new_lookup(self) -> None:
+        places = [_node(44.5, 11.0, amenity="cafe", name="Bar Test"), _node(44.6, 11.0, highway="services")]
+        self.assertEqual(len(self._search(places, "cafe")), 1)
+        self.assertEqual(self._search(places, "service_area")[0]["name"], "Area di servizio")
+        self.assertEqual(len(self._search(places, "all")), 2)
         self.assertEqual(len(self.queries), 1)
 
-    def test_busy_server_falls_through_to_the_next(self) -> None:
+    def test_busy_servers_are_asked_again(self) -> None:
         good = json.dumps({"elements": [_node(44.5, 11.0, amenity="cafe", name="Bar Test")]}).encode()
         half = json.dumps({"elements": [], "remark": "runtime error: Query timed out"}).encode()
-        with patch("app.pois.urlopen", side_effect=[OSError("504"), io.BytesIO(half), io.BytesIO(good)]):
-            self.assertEqual(len(find_food_along_routes([NORTH_ROAD], "cafe")), 1)
+        for refusals in ([OSError("504"), io.BytesIO(half)], [OSError("504")] * 5):
+            pois._food_overlay_cache.clear()
+            with patch("app.pois.urlopen", side_effect=[*refusals, io.BytesIO(good)]):
+                self.assertEqual(len(find_food_along_routes([NORTH_ROAD], "cafe")), 1)
         pois._food_overlay_cache.clear()
-        with patch("app.pois.urlopen", side_effect=[*[OSError("504")] * 3, io.BytesIO(good)]):
-            self.assertEqual(len(find_food_along_routes([NORTH_ROAD], "cafe")), 1)
-        pois._food_overlay_cache.clear()
-        with patch("app.pois.urlopen", side_effect=OSError("504")), self.assertRaises(FoodLookupUnavailable):
+        with patch("app.pois.urlopen", side_effect=OSError("504")) as asked, self.assertRaises(FoodLookupUnavailable):
             find_food_along_routes([NORTH_ROAD], "cafe")
+        self.assertEqual(asked.call_count, 6)
 
     def test_map_keeps_places_along_the_whole_route(self) -> None:
         city = [_node(44.1 + n / 10_000, 11.0, amenity="cafe", name=f"City {n}") for n in range(50)]
