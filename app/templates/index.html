@@ -996,22 +996,22 @@
                         {% endif %}
                     </section>
                     <section>
-                        <h3>{{ t("Active Invites") }}</h3>
+                        <h3>{{ t("Your invites") }}</h3>
                         {% if trip_invites %}
                         <div class="saved-list">
                             {% for invite in trip_invites %}
                             <article class="mini-card letter">
                                 <span class="stamp"><svg class="pic"><use href="#pic-stamp"/></svg></span>
-                                <strong>{{ invite.trip_name }}</strong>
+                                <strong>{{ invite.trip_name }}{% if invite.status != "open" %} <span class="badge">{{ t("Closed") }}</span>{% endif %}</strong>
                                 <span class="muted">{{ invite.destination_name }}{% if invite.trip_date %} - {{ day(invite.trip_date) }}{% endif %}{% if invite.target_arrival_time %} - {{ t("arrival") }} {{ invite.target_arrival_time }}{% endif %}</span>
                                 <span class="muted">{% if invite.response_count == 1 %}{{ t("1 response") }}{% else %}{{ invite.response_count }} {{ t("responses") }}{% endif %}{% if invite.imported_count %} - {{ invite.imported_count }} {{ t("imported") }}{% endif %}</span>
                                 <span class="muted invite-link">{{ invite.public_link }}</span>
                                 <div class="inline-actions">
                                     <a class="button-link secondary-link" href="/invite/{{ invite.token }}" target="_blank" rel="noopener">{{ t("Open form") }}</a>
                                     <a class="button-link" href="/invites/{{ invite.id }}">{{ t("Review submissions") }}</a>
-                                    {% if invite.whatsapp_url %}<a class="button-link secondary-link" href="{{ invite.whatsapp_url }}" target="_blank" rel="noopener">{{ t("Share on WhatsApp") }}</a>{% endif %}
+                                    {% if invite.whatsapp_url and invite.status == "open" %}<a class="button-link secondary-link" href="{{ invite.whatsapp_url }}" target="_blank" rel="noopener">{{ t("Share on WhatsApp") }}</a>{% endif %}
                                     <button type="button" class="secondary" data-copy-text="{{ invite.public_link }}" data-copy-done="{{ t('Link copied') }}">{{ t("Copy link") }}</button>
-                                    <a class="button-link secondary-link" href="/invites/{{ invite.id }}/qr.svg" target="_blank" rel="noopener">{{ t("QR code") }}</a>
+                                    {% if invite.status == "open" %}<a class="button-link secondary-link" href="/invites/{{ invite.id }}/qr.svg" target="_blank" rel="noopener">{{ t("QR code") }}</a>{% endif %}
                                 </div>
                             </article>
                             {% endfor %}

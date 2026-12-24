@@ -9,7 +9,13 @@ from core.logging_config import LOG_INFO
 
 from app.hosting import new_invite_token
 from app.database import execute, execute_insert, fetch_all, fetch_one
-from app.services.common import backup_current_workspace, load_workspace_snapshot, get_destination, set_current_dataset_context
+from app.services.common import (
+    backup_current_workspace,
+    get_current_dataset_context,
+    get_destination,
+    load_workspace_snapshot,
+    set_current_dataset_context,
+)
 from app.services.participants import get_participant, list_participants, save_participant
 from core.config import FUEL_TYPE_DEFAULT_CONSUMPTION, VEHICLE_TYPES
 
@@ -96,6 +102,13 @@ def get_trip_invite_by_token(token: str) -> dict[str, Any] | None:
         (token,),
     )
     return dict(row) if row is not None else None
+
+
+def set_trip_invite_open(invite_id: int, is_open: bool) -> None:
+    """Start or stop taking replies. Guests who already replied keep their page either way."""
+    if get_trip_invite(invite_id) is None:
+        raise ValueError("Invite not found.")
+    execute("UPDATE trip_invites SET status = ? WHERE id = ?", ("open" if is_open else "closed", invite_id))
 
 
 def list_trip_responses(invite_id: int) -> list[dict[str, Any]]:
@@ -310,6 +323,24 @@ def import_trip_response(response_id: int) -> dict[str, Any]:
     participant_id = save_participant(participant_id=existing["id"] if existing else None, **participant_snapshot)
     _link_response(response_id, participant_id)
     return get_trip_response(response_id) or {}
+
+
+def delete_trip_response(invite_id: int, response_id: int) -> None:
+    """Delete one guest reply. A person it already added to the trip stays there."""
+    response = get_trip_response(response_id)
+    if response is None or int(response["invite_id"]) != invite_id:
+        raise ValueError("Response not found.")
+    execute("DELETE FROM trip_responses WHERE id = ?", (response_id,))
+    context = get_current_dataset_context()
+    if (
+        context is not None
+        and context.get("dataset_type") == "invite"
+        and context.get("dataset_id") == invite_id
+        and context.get("response_count")
+        and response["status"] != "submitted"
+    ):
+        # The trip already had this reply, so its removal is not a "new guest update".
+        set_current_dataset_context(**context | {"response_count": context["response_count"] - 1})
 
 
 def _link_response(response_id: int, participant_id: int) -> None:

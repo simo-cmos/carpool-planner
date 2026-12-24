@@ -13,9 +13,10 @@
         <section class="panel">
             <p class="eyebrow">{{ t("Invite Review") }}</p>
             <h1>{{ invite.trip_name }}</h1>
+            {% if invite.status != "open" %}<p><span class="badge">{{ t("Closed") }}</span> {{ t("Guests can no longer reply or change their reply. Those who replied still see their ride.") }}</p>{% endif %}
             <article class="mini-card">
                 <strong>{{ t("Share link") }}</strong>
-                <span class="muted">{{ invite_link }}</span>
+                <span class="muted invite-link">{{ invite_link }}</span>
                 <span class="muted">{{ invite.destination_name }}{% if invite.trip_date %} · {{ day(invite.trip_date) }}{% endif %}{% if invite.target_arrival_time %} · {{ t("Target arrival") }} {{ invite.target_arrival_time }}{% endif %}</span>
             </article>
             {% set to_import = responses | rejectattr('status', 'equalto', 'imported') | list %}
@@ -27,8 +28,13 @@
                 <a class="button-link" href="/plan?tab=people">{{ t("Back to planner") }}</a>
                 {% endif %}
                 <a class="button-link secondary-link" href="{{ invite_link }}" target="_blank" rel="noopener">{{ t("Open guest form") }}</a>
-                <a class="button-link secondary-link" href="{{ whatsapp_url }}" target="_blank" rel="noopener">{{ t("Share on WhatsApp") }}</a>
+                {% if invite.status == "open" %}<a class="button-link secondary-link" href="{{ whatsapp_url }}" target="_blank" rel="noopener">{{ t("Share on WhatsApp") }}</a>{% endif %}
                 {% if responses %}<form method="post" action="/invites/{{ invite.id }}/use-as-workspace"><button type="submit" class="secondary" data-confirm="{{ t('Replace everyone in the current trip with these guests? Your current trip is saved first.') }}">{{ t("Start a trip with only these guests") }}</button></form>{% endif %}
+                {% if invite.status == "open" %}
+                <form method="post" action="/invites/{{ invite.id }}/close"><button type="submit" class="secondary" title="{{ t('Stop taking replies. You can reopen the invite at any time.') }}">{{ t("Close invite") }}</button></form>
+                {% else %}
+                <form method="post" action="/invites/{{ invite.id }}/reopen"><button type="submit" class="secondary">{{ t("Reopen invite") }}</button></form>
+                {% endif %}
             </div>
         </section>
 
@@ -72,6 +78,7 @@
                         {% else %}
                         <form method="post" action="/invites/{{ invite.id }}/responses/{{ response.id }}/import"><button type="submit">{{ t("Update in trip") if response.status == 'changed' else t("Import into trip") }}</button></form>
                         {% endif %}
+                        <form method="post" action="/invites/{{ invite.id }}/responses/{{ response.id }}/delete"><button type="submit" class="danger" data-confirm="{% if response.status == 'submitted' %}{{ t('Delete the reply from {name}? This cannot be undone.', name=response.name) }}{% else %}{{ t('Delete the reply from {name}? This cannot be undone. They stay in your trip until you remove them under People.', name=response.name) }}{% endif %}">{{ t("Delete") }}</button></form>
                     </div>
                 </article>
                 {% endfor %}
