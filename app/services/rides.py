@@ -5,16 +5,18 @@ from __future__ import annotations
 import copy
 import re
 from datetime import datetime, timezone
+from math import inf
 from typing import Any
 from urllib.parse import urlencode
 
+from core.config import ESTIMATED_AVERAGE_SPEED_KMH
 from core.logging_config import LOG_INFO
 from core.models import Location
 from core.utils import haversine_distance
 
 from app.database import get_setting, set_setting
 from app.mapping import build_route_matrix, build_route_preview
-from app.pois import find_food_along_route
+from app.pois import FOOD_KINDS, days_open, find_food_along_routes
 from app.services.common import current_workspace_key, get_cached_optimization_result, get_destination
 from app.services.invites import list_trip_invites, list_trip_responses
 from app.services.participants import list_participants
@@ -26,11 +28,14 @@ from app.time_utils import format_minutes_as_time, time_text_to_minutes
 MAPS_STOPS_PER_LINK = 4
 
 GUEST_PLAN_SETTING = "guest_plan"
-FOOD_KINDS = ("mcdonalds", "burger_king", "kfc", "kebab", "pizza", "cafe")
 FOOD_STOP_MINUTES = (15, 30, 45, 60)
 # Every car stops at the same place, so it has to be near the end, where the routes meet.
 FOOD_SEARCH_KM = 25.0
-FOOD_ROADS_CHECKED = 6
+FOOD_ROADS_SEARCHED = 3
+FOOD_PLACES_CHECKED = 12
+FOOD_PLACES_OFFERED = 4
+# A place that may be closed has to save this much driving to beat one that is surely open.
+UNSURE_IF_OPEN_MINUTES = 3
 _TIMED_STOP = re.compile(r"(\d\d:\d\d(?: \([+-]\d+d\))?) (.*)", re.DOTALL)
 
 
@@ -112,8 +117,25 @@ def _last_stops(trip: dict[str, Any], participants: list[dict[str, Any]]) -> lis
     return stops
 
 
+def _roads_near_the_end(last_stops: list[Location], destination: Location) -> list[list[list[float]]]:
+    """The last stretch of road of the cars that come from furthest away."""
+    starts = {(place.latitude, place.longitude): place for place in last_stops}.values()
+    furthest = sorted(starts, key=lambda place: -haversine_distance(place, destination))
+    roads = []
+    for start in furthest[:FOOD_ROADS_SEARCHED]:
+        road = build_route_preview([start, destination])["geometry"]
+        close = [
+            point for point in road if haversine_distance(Location("", point[0], point[1]), destination) <= FOOD_SEARCH_KM
+        ]
+        roads.append(close if len(close) >= 2 else road[-2:])
+    return roads
+
+
 def choose_food_stop(kind: str, minutes: int) -> dict[str, Any]:
-    """Pick the one place of this kind that costs all cars together the least extra time."""
+    """Pick the place of this kind that costs all cars together the least extra time.
+
+    The next best ones are kept with it, so the organizer can switch without a new search.
+    """
     if kind not in FOOD_KINDS or minutes not in FOOD_STOP_MINUTES:
         raise ValueError("Choose what to eat and how long to stop.")
     optimization = get_cached_optimization_result()
@@ -122,67 +144,79 @@ def choose_food_stop(kind: str, minutes: int) -> dict[str, Any]:
     trip = optimization["best_result"]
     destination = _location(optimization["destination"])
     last_stops = _last_stops(trip, optimization["participants"])
+    arrivals = [time_text_to_minutes(car.get("destination_arrival_time")) for car in trip["assignments"]]
+    arrival = min((value for value in arrivals if value is not None), default=None)
 
-    # The longest final leg gives the most road to look along.
-    longest = max(last_stops, key=lambda place: haversine_distance(place, destination))
-    geometry = build_route_preview([longest, destination])["geometry"]
-    near_the_end = [
-        point for point in geometry if haversine_distance(Location("", point[0], point[1]), destination) <= FOOD_SEARCH_KM
-    ]
-    if len(near_the_end) < 2:
-        near_the_end = geometry[-2:]
-    candidates = [
-        place
-        for place in find_food_along_route(near_the_end, kind)
-        if haversine_distance(_location(place), destination) <= FOOD_SEARCH_KM
-    ]
-    if not candidates:
-        raise ValueError("No place of this kind near the end of the route. Try another one.")
+    def opening_state(place: dict[str, Any]) -> str:
+        """'open', 'some_days', 'closed' or 'unknown' during the visit, since a trip has no date."""
+        if arrival is None:
+            return "unknown"
+        leave = arrival - haversine_distance(_location(place), destination) / ESTIMATED_AVERAGE_SPEED_KMH * 60
+        days = days_open(place.get("opening_hours"), leave - minutes, leave)
+        if days is None:
+            return "unknown"
+        return "open" if len(days) == 7 else "some_days" if days else "closed"
+
+    candidates = []
+    for place in find_food_along_routes(_roads_near_the_end(last_stops, destination), kind):
+        state = opening_state(place)
+        if state != "closed" and haversine_distance(_location(place), destination) <= FOOD_SEARCH_KM:
+            candidates.append(place | {"open": state})
 
     def straight_detour(place: dict[str, Any]) -> float:
         spot = _location(place)
         return sum(haversine_distance(stop, spot) + haversine_distance(spot, destination) for stop in last_stops)
 
-    candidates = sorted(candidates, key=straight_detour)[:FOOD_ROADS_CHECKED]
+    candidates = sorted(candidates, key=straight_detour)[:FOOD_PLACES_CHECKED]
     roads = build_route_matrix([*last_stops, destination, *(_location(place) for place in candidates)])
     end = len(last_stops)
 
     def extra(table: str, car: int, spot: int) -> float:
         cells = roads[table]
         legs = (cells[car][spot], cells[spot][end], cells[car][end])
-        if any(leg is None for leg in legs):
-            return float("inf")
-        return max(legs[0] + legs[1] - legs[2], 0.0)
+        return inf if None in legs else max(legs[0] + legs[1] - legs[2], 0.0)
 
-    def total_extra_minutes(position: int) -> float:
-        return sum(extra("duration_min", car, end + 1 + position) for car in range(end))
-
-    best = min(range(len(candidates)), key=total_extra_minutes)
-    if total_extra_minutes(best) == float("inf"):
-        raise ValueError("No place of this kind near the end of the route. Try another one.")
-    spot = end + 1 + best
-    place = candidates[best]
-    choice = {
-        "workspace_key": current_workspace_key(),
-        "signature": _plan_signature(trip),
-        "driver_set_name": trip["driver_set_name"],
-        "kind": kind,
-        "minutes": minutes,
-        "name": place["name"],
-        "latitude": place["latitude"],
-        "longitude": place["longitude"],
-        "cars": [
+    options = []
+    for spot, place in enumerate(candidates, start=end + 1):
+        cars = [
             {
                 "extra_km": extra("distance_km", car, spot),
                 "extra_min": extra("duration_min", car, spot),
                 "to_destination_min": roads["duration_min"][spot][end],
             }
             for car in range(end)
-        ],
+        ]
+        total = sum(car["extra_min"] for car in cars)
+        if total < inf:
+            doubt = 0 if place["open"] == "open" else UNSURE_IF_OPEN_MINUTES
+            fields = {key: place.get(key) for key in ("name", "latitude", "longitude", "opening_hours", "open")}
+            options.append((total + doubt, len(options), fields | {"cars": cars}))
+    if not options:
+        raise ValueError("No place of this kind near the end of the route. Try another one.")
+    best, *others = [option for _, _, option in sorted(options)[:FOOD_PLACES_OFFERED]]
+    choice = {
+        "workspace_key": current_workspace_key(),
+        "signature": _plan_signature(trip),
+        "driver_set_name": trip["driver_set_name"],
+        "kind": kind,
+        "minutes": minutes,
+        **best,
+        "others": others,
     }
     set_setting(FOOD_STOP_SETTING, choice)
-    LOG_INFO(f"food stop chosen — {kind}, {len(candidates)} places compared")
+    LOG_INFO(f"food stop chosen — {kind}, {len(options)} places compared")
     return choice
+
+
+def switch_food_stop(position: int) -> None:
+    """Use one of the other places found with the current one, which takes its spot in the list."""
+    choice = get_setting(FOOD_STOP_SETTING, None)
+    others = (choice or {}).get("others") or []
+    if not 0 <= position < len(others):
+        raise ValueError("Choose what to eat and how long to stop.")
+    picked = others[position]
+    others[position] = {key: choice[key] for key in picked}
+    set_setting(FOOD_STOP_SETTING, choice | picked | {"others": others})
 
 
 def remove_food_stop() -> None:
@@ -231,6 +265,12 @@ def _add_stop_to_trip(trip: dict[str, Any], choice: dict[str, Any], participants
     rides = [minutes for assignment in trip["assignments"] for minutes in assignment["ride_minutes"]]
     trip["longest_ride_min"] = max(rides, default=0.0)
     trip["food_stop"] = {key: choice[key] for key in ("kind", "minutes", "name", "latitude", "longitude")} | {
+        "opening_hours": choice.get("opening_hours"),
+        "open": choice.get("open", "unknown"),
+        "others": [
+            {"name": other["name"], "extra_min": max((car["extra_min"] for car in other["cars"]), default=0.0)}
+            for other in choice.get("others") or []
+        ],
         "extra_min": max((car["extra_min"] for car in choice["cars"]), default=0.0),
         "too_early": too_early,
     }
@@ -332,7 +372,7 @@ def _build_guest_plan() -> dict[str, Any] | None:
     return {
         "destination": destination.get("name"),
         "destination_address": destination.get("address_text"),
-        "food_stop": trip.get("food_stop"),
+        "food_stop": {"name": trip["food_stop"]["name"]} if trip.get("food_stop") else None,
         "cars": cars,
     }
 

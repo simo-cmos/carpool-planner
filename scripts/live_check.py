@@ -143,6 +143,12 @@ def main() -> None:
             page.goto(f"{BASE}/plan?tab=results")
             stop = page.locator("#food-stop p").first.inner_text() if response.ok else response.status
             check("food stop", response.ok, stop)
+            routes = [route["geometry"] for route in best["routes"]]
+            for mode, least in (("pizza", 100), ("service_area", 1), ("all", 300)):
+                started = time.monotonic()
+                answer = page.request.post(f"{BASE}/api/route-food", data={"routes": routes, "mode": mode}, timeout=120_000).json()
+                found = answer.get("found", 0)
+                check(f"food on the map: {mode}", found >= least, f"{found} found in {time.monotonic() - started:.1f} s")
 
             page.wait_for_function("document.querySelectorAll('.leaflet-tile-loaded').length > 4", timeout=60_000)
             page.wait_for_load_state("networkidle")

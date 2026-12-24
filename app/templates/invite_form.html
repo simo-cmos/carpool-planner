@@ -106,7 +106,7 @@
                             {% for vote_value, vote_label in food_stop_options.items() %}
                             <label class="food-vote-option">
                                 <input type="radio" name="food_stop_vote" value="{{ vote_value }}" {% if response_data and response_data.food_stop_vote == vote_value %}checked{% endif %}>
-                                <span>{{ vote_label if vote_value != 'no_stop' else '🚗 ' + t("No stop, drive straight") }}</span>
+                                <span>{{ t(vote_label) if vote_value != 'no_stop' else '🚗 ' + t("No stop, drive straight") }}</span>
                             </label>
                             {% endfor %}
                         </div>

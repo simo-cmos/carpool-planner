@@ -2313,3 +2313,4 @@ body.show-help :is(h2, h3, summary, p, strong)[title]::after {
 .food-stop p { margin: 0; }
 .food-stop-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .food-stop-fields label { flex: 1 1 150px; }
+.food-stop-others { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

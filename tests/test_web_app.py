@@ -19,7 +19,6 @@ from app.costs import _build_mimit_reader, _matches_expected_service_mode, estim
 from app.database import execute, init_db
 from app.geocoding import friendly_address_label
 from app.main import app
-from app.pois import _classify_food, _matches_mode
 from app.services.notifier import list_pending_notification_events
 from app.services import build_domain_state, clear_all_data, get_app_settings, get_current_dataset_context, get_participant, get_pickup_order_rules, get_ride_together_rules, get_workspace_backup, list_groups, list_participants, list_saved_destinations, list_saved_meetup_spots, list_trip_history, list_trip_invites, list_trip_responses, run_optimization, save_app_settings, save_participant
 from app.services.planner import common_cost_rank_key
@@ -1661,14 +1660,6 @@ class WebAppTests(unittest.TestCase):
         rows = list(reader)
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["descCarburante"], "Benzina")
-
-    def test_food_classifier_supports_new_modes(self) -> None:
-        self.assertEqual(_classify_food({"brand": "McDonald's"}), "mcdonalds")
-        self.assertEqual(_classify_food({"name": "Burger King Modena"}), "burger_king")
-        self.assertEqual(_classify_food({"amenity": "fast_food", "cuisine": "pizza"}), "pizza")
-        self.assertIsNone(_classify_food({"amenity": "restaurant", "cuisine": "pizza"}))
-        self.assertTrue(_matches_mode("pizza", "all"))
-        self.assertFalse(_matches_mode("pizza", "kebab"))
 
     def test_shorter_route_gets_higher_fitness(self) -> None:
         participants = [

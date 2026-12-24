@@ -134,6 +134,9 @@
     const burgerKingIcon = buildRasterIcon("/static/icon-food-burger-king-pixel.png");
     const pizzaIcon = buildRasterIcon("/static/icon-food-pizza-pixel.png");
     const cafeIcon = buildIcon("cafe-pin", "☕");
+    const burgerIcon = buildIcon("cafe-pin", "🍔");
+    const piadinaIcon = buildIcon("cafe-pin", "🫓");
+    const serviceAreaIcon = buildIcon("cafe-pin", "⛽");
 
     function meetupSpotForm() { return document.querySelector('form[action="/meetup-spots"]'); }
     function participantFuelSelect() { return document.querySelector('form[action="/participants"] select[name="fuel_type"]'); }
@@ -525,18 +528,26 @@
                 burger_king: burgerKingIcon,
                 pizza: pizzaIcon,
                 cafe: cafeIcon,
+                burger: burgerIcon,
+                piadina: piadinaIcon,
+                service_area: serviceAreaIcon,
             };
             const icon = iconByKind[point.kind] || kebabIcon;
-            const detourLine =
-                point.detour_min !== undefined && point.detour_min !== null
-                    ? `<br>Detour: ~${point.detour_km.toFixed(1)} km / ${Math.max(1, Math.round(point.detour_min))} min`
-                    : "";
+            const hoursLine = point.opening_hours ? `<br>${escapeHtml(point.opening_hours)}` : "";
             const marker = L.marker([point.latitude, point.longitude], { icon, zIndexOffset: -200 }).bindPopup(
-                `<strong>${escapeHtml(point.name)}</strong><br>${point.kind.toUpperCase()}<br>${point.distance_to_route_km.toFixed(2)} km from route${detourLine}`
+                `<strong>${escapeHtml(point.name)}</strong><br>${tr("{km} km from the route", { km: point.distance_to_route_km.toFixed(1) })}${hoursLine}`
             );
             foodLayer.addLayer(marker);
             foodMarkers.push(marker);
         });
+    }
+
+    function showFoodStops({ results, found }) {
+        renderFoodOverlay(results);
+        const count = results.length;
+        if (!count) setFoodOverlayStatus(tr("No food stops of this kind within 3 km of the route."));
+        else if (found > count) setFoodOverlayStatus(tr("{found} places found, the closest {count} are on the map.", { found, count }));
+        else setFoodOverlayStatus(tr("{count} food stops near the route.", { count }));
     }
 
     async function loadFoodOverlay() {
@@ -556,21 +567,15 @@
             setFoodOverlayStatus("");
             return;
         }
-        const geometry = selectedRouteSet.routes.flatMap((route) => route.geometry);
-        if (!geometry.length) {
+        const routes = selectedRouteSet.routes.map((route) => route.geometry);
+        if (!routes.length) {
             setFoodOverlayStatus("");
             return;
         }
         const selectedMode = foodMode.value;
         const cacheKey = buildFoodOverlayCacheKey(selectedRouteSet, selectedMode);
         if (foodOverlayCache.has(cacheKey)) {
-            const cachedPoints = foodOverlayCache.get(cacheKey) || [];
-            renderFoodOverlay(cachedPoints);
-            setFoodOverlayStatus(
-                cachedPoints.length
-                    ? tr("{count} food stops near the route.", { count: cachedPoints.length })
-                    : tr("No food stops of this kind within 3 km of the route.")
-            );
+            showFoodStops(foodOverlayCache.get(cacheKey));
             return;
         }
         setFoodOverlayStatus(tr("Looking for food stops near the route…"));
@@ -581,7 +586,7 @@
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 signal: foodOverlayAbortController.signal,
-                body: JSON.stringify({ geometry, mode: foodMode.value, max_distance_km: 3.0 }),
+                body: JSON.stringify({ routes, mode: foodMode.value, max_distance_km: 3.0 }),
             });
             if (!response.ok) throw new Error("Food overlay request failed.");
             const payload = await response.json();
@@ -590,18 +595,12 @@
                 setFoodOverlayStatus(tr("Food stops are unavailable right now. Try again in a minute."));
                 return;
             }
-            const results = payload.results || [];
-            foodOverlayCache.set(cacheKey, results);
+            foodOverlayCache.set(cacheKey, payload);
             if (foodOverlayCache.size > 12) {
                 const oldestKey = foodOverlayCache.keys().next().value;
                 foodOverlayCache.delete(oldestKey);
             }
-            renderFoodOverlay(results);
-            setFoodOverlayStatus(
-                results.length
-                    ? tr("{count} food stops near the route.", { count: results.length })
-                    : tr("No food stops of this kind within 3 km of the route.")
-            );
+            showFoodStops(payload);
         } catch (error) {
             if (error && error.name === "AbortError") return;
             setFoodOverlayStatus(tr("Food stops are unavailable right now. Try again in a minute."));

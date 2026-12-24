@@ -171,7 +171,7 @@
                         <div id="search-results" class="search-results"></div>
                     </div>
                     <label><span>{{ t("Map Click Target") }}</span><select id="map-target"><option value="destination">{{ t("Destination") }}</option><option value="participant">{{ t("Participant form") }}</option><option value="meetup">{{ t("Meetup spot") }}</option></select></label>
-                    <label><span class="eyebrow service-eyebrow">Area di servizio</span><span>{{ t("Food Along Route") }}</span><select id="food-mode"><option value="off">{{ t("Off") }}</option><option value="kebab">Kebab</option><option value="kfc">KFC</option><option value="mcdonalds">McDonald's</option><option value="burger_king">Burger King</option><option value="pizza">Pizza</option><option value="cafe">{{ t("Coffee") }}</option><option value="all">{{ t("All food stops") }}</option></select></label>
+                    <label><span class="eyebrow service-eyebrow">Area di servizio</span><span>{{ t("Food Along Route") }}</span><select id="food-mode"><option value="off">{{ t("Off") }}</option>{% for kind, label in food_kinds.items() %}<option value="{{ kind }}">{{ t(label) }}</option>{% endfor %}<option value="all">{{ t("All food stops") }}</option></select></label>
                     <details class="map-options">
                         <summary>{{ t("Map options") }}</summary>
                         <div class="map-options-body">
@@ -686,15 +686,22 @@
                                 <strong>🍴 {{ t("Food stop") }}: {{ trip.food_stop.name }}</strong>
                                 <p class="muted">{{ t("{minutes} minutes there, and up to {extra} minutes of detour. Everyone still arrives on time.", minutes=trip.food_stop.minutes, extra='%.0f'|format(trip.food_stop.extra_min)) }}</p>
                                 {% if trip.food_stop.too_early %}<p><span class="badge badge-warning">{{ t("Earlier than they asked for") }}: {{ trip.food_stop.too_early|join(', ') }}</span></p>{% endif %}
+                                <p class="muted">{% if trip.food_stop.open == 'unknown' %}{{ t("Opening hours unknown, so check before you go.") }}{% elif trip.food_stop.open == 'some_days' %}<span class="badge badge-warning">{{ t("Closed at that time on some days") }}</span> {{ trip.food_stop.opening_hours }}{% else %}{{ t("Opening hours") }}: {{ trip.food_stop.opening_hours }}{% endif %}</p>
+                                {% if trip.food_stop.others %}
+                                <form method="post" action="/food-stop/switch" class="food-stop-others">
+                                    <span>{{ t("Or stop at") }}</span>
+                                    {% for other in trip.food_stop.others %}<button type="submit" class="secondary" name="position" value="{{ loop.index0 }}">{{ other.name }} <small>+{{ '%.0f'|format(other.extra_min) }} min</small></button>{% endfor %}
+                                </form>
+                                {% endif %}
                                 <form method="post" action="/food-stop/remove"><button type="submit" class="secondary">{{ t("Remove the food stop") }}</button></form>
                             </div>
                             {% else %}
                             <form method="post" action="/food-stop" class="food-stop" id="food-stop">
                                 <strong>🍴 {{ t("Add a food stop") }}</strong>
-                                <p class="muted">{% if food_votes %}{{ t("Guest votes") }}: {% for vote, count in food_votes %}{{ food_kinds[vote] if vote in food_kinds else t("No stop, drive straight") }} {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}.{% else %}{{ t("Every car meets at one place near the end of the route.") }}{% endif %}</p>
+                                <p class="muted">{% if food_votes %}{{ t("Guest votes") }}: {% for vote, count in food_votes %}{{ t(food_kinds[vote]) if vote in food_kinds else t("No stop, drive straight") }} {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}.{% else %}{{ t("Every car meets at one place near the end of the route.") }}{% endif %}</p>
                                 {% set wanted = (food_votes | map('first') | reject('equalto', 'no_stop') | list + ['pizza'])[0] %}
                                 <div class="food-stop-fields">
-                                    <label><span>{{ t("What to eat") }}</span><select name="kind">{% for kind, label in food_kinds.items() %}<option value="{{ kind }}"{% if kind == wanted %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+                                    <label><span>{{ t("What to eat") }}</span><select name="kind">{% for kind, label in food_kinds.items() %}<option value="{{ kind }}"{% if kind == wanted %} selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select></label>
                                     <label><span>{{ t("Time there") }}</span><select name="minutes">{% for minutes in food_stop_minutes %}<option value="{{ minutes }}"{% if minutes == 30 %} selected{% endif %}>{{ minutes }} min</option>{% endfor %}</select></label>
                                     <button type="submit" class="secondary">{{ t("Find the best place") }}</button>
                                 </div>
@@ -1157,6 +1164,8 @@
                 "Run the plan to see routes on the map.": {{ t("Run the plan to see routes on the map.") | tojson }},
                 "Looking for food stops near the route…": {{ t("Looking for food stops near the route…") | tojson }},
                 "{count} food stops near the route.": {{ t("{count} food stops near the route.") | tojson }},
+                "{found} places found, the closest {count} are on the map.": {{ t("{found} places found, the closest {count} are on the map.") | tojson }},
+                "{km} km from the route": {{ t("{km} km from the route") | tojson }},
                 "No food stops of this kind within 3 km of the route.": {{ t("No food stops of this kind within 3 km of the route.") | tojson }},
                 "Food stops are unavailable right now. Try again in a minute.": {{ t("Food stops are unavailable right now. Try again in a minute.") | tojson }},
                 "Link copied": {{ t("Link copied") | tojson }},

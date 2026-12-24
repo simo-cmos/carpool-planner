@@ -80,6 +80,7 @@ from app.services.rides import (
     remove_food_stop,
     ride_for_response,
     share_plan_with_guests,
+    switch_food_stop,
 )
 from app.services.settings import SOLVER_CATALOG, get_app_settings, save_app_settings, save_public_access_url, save_public_access_urls
 from app.services.workspace import export_workspace_backup, import_workspace_backup
@@ -169,6 +170,7 @@ __all__ = [
     "remove_food_stop",
     "ride_for_response",
     "share_plan_with_guests",
+    "switch_food_stop",
     "save_app_settings",
     "save_public_access_url",
     "save_public_access_urls",

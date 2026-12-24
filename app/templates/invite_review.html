@@ -37,7 +37,7 @@
                 {% set vote_count = food_votes | select('equalto', vote_value) | list | length %}
                 {% if vote_count %}
                 <div class="food-vote-tally-row">
-                    <span class="food-vote-tally-label">{{ vote_label if vote_value != 'no_stop' else '🚗 ' + t("No stop, drive straight") }}</span>
+                    <span class="food-vote-tally-label">{{ t(vote_label) if vote_value != 'no_stop' else '🚗 ' + t("No stop, drive straight") }}</span>
                     <span class="food-vote-tally-bar" style="--vote-share: {{ (vote_count / food_votes | length * 100) | round | int }}%"></span>
                     <span class="food-vote-tally-count">{{ vote_count }}</span>
                 </div>

@@ -23,6 +23,7 @@ import qrcode
 import qrcode.image.svg
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -30,7 +31,7 @@ from fastapi.templating import Jinja2Templates
 from app.database import init_db
 from app.geocoding import search_addresses
 from app.mapping import reverse_geocode
-from app.pois import FoodLookupUnavailable, find_food_along_route
+from app.pois import FOOD_KINDS, FoodLookupUnavailable, find_food_along_routes, spread_along_route
 from app.costs import sync_fuel_prices
 from app.services.auth import (
     SESSION_COOKIE_NAME,
@@ -87,6 +88,7 @@ from app.services import (
     remove_food_stop,
     ride_for_response,
     share_plan_with_guests,
+    switch_food_stop,
     get_cached_selection_result,
     get_current_dataset_context,
     get_destination,
@@ -155,20 +157,24 @@ FLASH_MESSAGES = {
     "security-removed": "Organizer password removed. The app is open again.",
     "people-added": "Everyone was added.",
     "food-stop-added": "Food stop added. Everyone leaves a little earlier.",
+    "food-stop-switched": "Food stop changed.",
     "food-stop-removed": "Food stop removed.",
     "guest-plan-shared": "Guests can now see their ride.",
     "guest-plan-hidden": "Guests no longer see the plan.",
     "workspace-imported": "Trip file opened. Your previous trip was saved first.",
 }
 LANGUAGE_COOKIE_NAME = "dmproject_lang"
-STATIC_ASSET_VERSION = "20261224-ux3"
+STATIC_ASSET_VERSION = "20261224-ux4"
 FOOD_STOP_VOTE_OPTIONS = {
     "mcdonalds": "🍟 McDonald's",
     "burger_king": "🍔 Burger King",
     "kfc": "🍗 KFC",
+    "burger": "🍔 Other burgers",
     "kebab": "🌯 Kebab",
+    "piadina": "🫓 Piadina",
     "pizza": "🍕 Pizza",
     "cafe": "☕ Coffee",
+    "service_area": "⛽ Motorway service area",
     "no_stop": "🚗 No stop, drive straight",
 }
 APP_PAGES = {
@@ -1945,6 +1951,17 @@ def add_food_stop(request: Request, kind: str = Form(""), minutes: int = Form(30
     return _redirect_to_page(request, page="plan", flash="food-stop-added", scroll="optimization-results-section")
 
 
+@app.post("/food-stop/switch")
+def change_food_stop(request: Request, position: int = Form(-1)):
+    """Use another place from the same search."""
+    try:
+        switch_food_stop(position)
+    except ValueError as error:
+        plan = current_plan()
+        return render_home(request, status_code=400, error=str(error), selection=plan, optimization=plan, scroll_target="optimization-results-section" if plan else "destination-panel")
+    return _redirect_to_page(request, page="plan", flash="food-stop-switched", scroll="optimization-results-section")
+
+
 @app.post("/food-stop/remove")
 def delete_food_stop(request: Request):
     """Return to the plan without a food stop."""
@@ -2590,18 +2607,19 @@ def search_address_endpoint(query: str):
 
 @app.post("/api/route-food")
 async def route_food_endpoint(request: Request):
-    """Return selected food locations close to the selected route."""
+    """Return places of one kind close to the routes on the map."""
     payload = await request.json()
-    geometry = payload.get("geometry") or []
+    routes = payload.get("routes") or []
     mode = str(payload.get("mode") or "off").strip().lower()
     max_distance_km = float(payload.get("max_distance_km") or 3.0)
-    if mode not in {"off", "kebab", "kfc", "mcdonalds", "burger_king", "pizza", "cafe", "all"}:
+    if mode not in {*FOOD_KINDS, "off", "all"}:
         return JSONResponse({"error": "Unsupported food overlay mode.", "results": []}, status_code=400)
     try:
-        results = find_food_along_route(geometry, mode, max_distance_km=max_distance_km)
+        # In a thread: the lookup can take seconds, and other visitors should not wait for it.
+        results = await run_in_threadpool(find_food_along_routes, routes, mode, max_distance_km)
     except FoodLookupUnavailable:
         return JSONResponse({"error": "unavailable", "results": []})
-    return JSONResponse({"results": results})
+    return JSONResponse({"results": spread_along_route(results), "found": len(results)})
 
 
 # Added last so it wraps every other middleware: they all read the visitor's trip.
