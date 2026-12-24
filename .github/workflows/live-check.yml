@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - scripts/live_check.py
+      - app/pois.py
       - .github/workflows/live-check.yml
 
 permissions:

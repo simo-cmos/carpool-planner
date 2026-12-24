@@ -92,6 +92,9 @@ class FoodSearchTests(unittest.TestCase):
         with patch("app.pois.urlopen", side_effect=[OSError("504"), io.BytesIO(half), io.BytesIO(good)]):
             self.assertEqual(len(find_food_along_routes([NORTH_ROAD], "cafe")), 1)
         pois._food_overlay_cache.clear()
+        with patch("app.pois.urlopen", side_effect=[*[OSError("504")] * 3, io.BytesIO(good)]):
+            self.assertEqual(len(find_food_along_routes([NORTH_ROAD], "cafe")), 1)
+        pois._food_overlay_cache.clear()
         with patch("app.pois.urlopen", side_effect=OSError("504")), self.assertRaises(FoodLookupUnavailable):
             find_food_along_routes([NORTH_ROAD], "cafe")
 

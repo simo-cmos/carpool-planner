@@ -28,6 +28,8 @@ OVERPASS_SERVERS = (
     ("https://overpass-api.de/api/interpreter", 6),
     ("https://overpass.private.coffee/api/interpreter", 12),
     ("https://overpass.kumi.systems/api/interpreter", 12),
+    # Once more: it often refuses one request at once and answers the next.
+    ("https://overpass-api.de/api/interpreter", 6),
 )
 _FOOD_CACHE_LIMIT = 12
 _food_overlay_cache: "OrderedDict[str, list[dict[str, Any]]]" = OrderedDict()
