@@ -19,11 +19,14 @@ Driver sets:
 """
 
 from itertools import combinations
+from math import comb
 from typing import List
 from core.logging_config import LOG_INFO, LOG_DEBUG
 from core.models import Participant, Location, DriverScore, DriverSet
 from core.utils import haversine_distance
 from core.config import FUEL_TYPE_FACTORS, ELECTRIC_FIXED_SCORE
+
+MAX_DETOUR_COMBINATIONS = 1_000
 
 
 class DriverSelector:
@@ -39,6 +42,7 @@ class DriverSelector:
             i for i, p in enumerate(participants) if p.can_drive and p.force_drive_alone
         ]
         self.scores: dict = {}  # participant_index → DriverScore
+        self._km_between: dict = {}  # (participant, participant) → straight-line km
 
     # ------------------------------------------------------------------
     # Public API
@@ -297,6 +301,10 @@ class DriverSelector:
 
         optional_drivers = [driver_index for driver_index in self.potential_drivers if driver_index not in self.mandatory_drivers]
         optional_slots = max(target_driver_count - len(self.mandatory_drivers), 0)
+        # With many possible drivers, only combine the best-scoring ones: trying every combination
+        # of 16 people took longer than the whole rest of the planning.
+        while len(optional_drivers) > optional_slots and comb(len(optional_drivers), optional_slots) > MAX_DETOUR_COMBINATIONS:
+            optional_drivers.remove(min(optional_drivers, key=lambda index: self.scores[index].total_score))
         candidate_combos = (
             [tuple(self.mandatory_drivers)]
             if optional_slots == 0
@@ -316,6 +324,15 @@ class DriverSelector:
 
         return list(best_combo or []), best_breakdown
 
+    def _between(self, first: int, second: int) -> float:
+        """Straight-line km between two participants, remembered for the many combinations."""
+        key = (first, second)
+        if key not in self._km_between:
+            self._km_between[key] = haversine_distance(
+                self.participants[first].location, self.participants[second].location
+            )
+        return self._km_between[key]
+
     def _detour_aware_combo_score(
         self,
         combo: tuple[int, ...],
@@ -333,10 +350,7 @@ class DriverSelector:
         for passenger_index in passengers:
             distances = sorted(
                 (
-                    haversine_distance(
-                        self.participants[driver_index].location,
-                        self.participants[passenger_index].location,
-                    ),
+                    self._between(driver_index, passenger_index),
                     driver_index,
                 )
                 for driver_index in combo
@@ -371,10 +385,7 @@ class DriverSelector:
                 self.destination,
             )
             passenger_distances = [
-                haversine_distance(
-                    self.participants[driver_index].location,
-                    self.participants[passenger_index].location,
-                )
+                self._between(driver_index, passenger_index)
                 for passenger_index in assigned_passengers[driver_index]
             ]
             proxy_route = direct_to_destination

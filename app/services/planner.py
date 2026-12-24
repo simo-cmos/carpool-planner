@@ -13,7 +13,9 @@ from core.logging_config import LOG_INFO, LOG_DEBUG
 from core.apca import APCAAlgorithm
 from core.driver_selection import DriverSelector
 from core.models import Car, Location, Participant, RouteAssignment
-from core.plan_search import FEWEST_KM, plan_cost, search_driver_sets
+from core.carpool_problem import FEWEST_KM_WEIGHTS, CarpoolProblem, MeetupOption
+from core.plan_finder import PlanFinder
+from core.plan_search import BALANCED, FEWEST_KM, make_driver_set, plan_cost, search_driver_sets
 from core.utils import excess_ride_minutes, haversine_distance
 from core.config import (
     CO2_KG_PER_KM,
@@ -21,6 +23,7 @@ from core.config import (
     DEFAULT_SOLVER,
     ESTIMATED_AVERAGE_SPEED_KMH,
     FUEL_TYPE_DEFAULT_CONSUMPTION,
+    PICKUP_ORDER_KM,
     PICKUP_STOP_MINUTES,
     RETURN_PLAN_DISTANCE_WEIGHT,
 )
@@ -42,6 +45,8 @@ from app.time_utils import format_minutes_as_time
 from app.time_utils import time_text_to_minutes
 
 logger = logging.getLogger(__name__)
+
+MEETUP_OPTIONS_PER_PERSON = 3
 
 
 def _read_value(item, key: str):
@@ -132,7 +137,18 @@ def _broken_ride_together_rules(trip_result, rules: list[tuple[int, int]]) -> in
     return sum(1 for first, second in rules if not any(first in car and second in car for car in cars))
 
 
-def _update_plan_cost(trip_result, participants, destination, roads: RoadMatrix, ride_together_rules) -> None:
+def _broken_pickup_order_rules(trip_result, rules: list[tuple[int, int]]) -> int:
+    """Count pairs picked up by the same car in the wrong order."""
+    broken = 0
+    for assignment in trip_result.assignments:
+        order = {person: position for position, person in enumerate(assignment.passenger_indices)}
+        broken += sum(1 for first, second in rules if first in order and second in order and order[first] > order[second])
+    return broken
+
+
+def _update_plan_cost(
+    trip_result, participants, destination, roads: RoadMatrix, ride_together_rules, pickup_order_rules
+) -> None:
     """Score the finished plan on the scale shared by every driver set and solver mode."""
     excess = 0.0
     longest = 0.0
@@ -151,6 +167,7 @@ def _update_plan_cost(trip_result, participants, destination, roads: RoadMatrix,
         len(trip_result.assignments),
         trip_result.total_time_window_violation_min + trip_result.return_total_time_window_violation_min,
     )
+    trip_result.plan_cost += PICKUP_ORDER_KM * _broken_pickup_order_rules(trip_result, pickup_order_rules)
 
 
 def common_cost_rank_key(trip_result) -> tuple[float, ...]:
@@ -748,10 +765,11 @@ def _optimize_single_driver_set(
     meetup_instructions: list[str] | None = None,
     meetup_total_self_transfer_km: float = 0.0,
     meetup_pickup_locations: dict[int, dict[str, Any]] | None = None,
+    cars: dict[int, list[int]] | None = None,
 ):
-    """Optimize one driver set against a participant list."""
+    """Optimize one driver set against a participant list, or only work out the details of *cars*."""
 
-    driver_set_preference = "detour_aware" if driver_set.name == "Detour-Aware" else "efficiency"
+    driver_set_preference = "detour_aware" if driver_set.name == "Detour-Aware" and cars is None else "efficiency"
     routed_participants, distance_matrix, duration_matrix = _problem_builder(participants, destination, roads)(
         driver_set.driver_indices
     )
@@ -772,7 +790,7 @@ def _optimize_single_driver_set(
         solver=defaults.get("algorithm", DEFAULT_SOLVER),
         comfort_km_per_minute=0.0 if driver_set.name == FEWEST_KM else COMFORT_KM_PER_MINUTE,
     )
-    trip_result = apca.solve()
+    trip_result = apca.solve() if cars is None else apca.result_for(cars)
     trip_result.driver_set_name = driver_set.name if plan_variant == "direct" else f"{driver_set.name} + Meetup Pooling"
     trip_result.plan_preference_used = driver_set_preference
     trip_result.plan_variant = plan_variant
@@ -791,7 +809,9 @@ def _optimize_single_driver_set(
         trip_result.return_total_distance_km = sum(assignment.route_distance_km for assignment in trip_result.return_assignments)
         trip_result.return_total_cost_eur = sum(assignment.route_cost_eur for assignment in trip_result.return_assignments)
     _update_trip_balance_metrics(trip_result, routed_participants, destination)
-    _update_plan_cost(trip_result, routed_participants, destination, roads, ride_together_rules)
+    _update_plan_cost(
+        trip_result, routed_participants, destination, roads, ride_together_rules, pickup_order_rules
+    )
     return trip_result
 
 
@@ -904,6 +924,79 @@ def build_impact_summary(participants, destination, best_result, roads: RoadMatr
     }
 
 
+def _meetup_options(participants: list[Participant], max_self_transfer_km: float) -> dict[int, list[MeetupOption]]:
+    """The closest saved meetup spots for everybody who may walk or be dropped off there."""
+    spots = [
+        MeetupOption(Location(str(spot["name"]), float(spot["latitude"]), float(spot["longitude"])), 0.0)
+        for spot in list_saved_meetup_spots()
+    ]
+    options: dict[int, list[MeetupOption]] = {}
+    for index, participant in enumerate(participants):
+        if participant.can_drive or not participant.pickup_flexible or participant.pickup_mode == "meetup":
+            continue
+        home = participant.home_location or participant.location
+        nearby = [MeetupOption(spot.place, haversine_distance(home, spot.place)) for spot in spots]
+        nearby = [option for option in nearby if option.self_transfer_km <= max_self_transfer_km]
+        if nearby:
+            options[index] = sorted(nearby, key=lambda option: option.self_transfer_km)[:MEETUP_OPTIONS_PER_PERSON]
+    return options
+
+
+def _solve_optimal(participants, destination, driver_sets, options):
+    """Best plan overall, the shortest one, the best with meetups, and the best for each scored driver set."""
+    defaults = options["defaults"]
+
+    def finder(**changes) -> PlanFinder:
+        return PlanFinder(CarpoolProblem(
+            participants,
+            destination,
+            matrices=options["roads"].slice,
+            pickup_order_rules=options["pickup_order_rules"],
+            ride_together_rules=options["ride_together_rules"],
+            **changes,
+        ))
+
+    def finish(driver_set, solution, people=participants, **extra):
+        return _optimize_single_driver_set(people, destination, driver_set, cars=solution.cars, **options, **extra)
+
+    balanced = finder()
+    solved = [(BALANCED, balanced.best()), (FEWEST_KM, finder(weights=FEWEST_KM_WEIGHTS).best(quick=True))]
+    searched = [make_driver_set(name, participants, solution.cars) for name, solution in solved]
+    results = [finish(driver_set, solution) for driver_set, (_name, solution) in zip(searched, solved)]
+    for driver_set in driver_sets:
+        results.append(finish(driver_set, balanced.best(driver_set.driver_indices, quick=True)))
+    results = _drop_duplicate_plans(results)
+
+    if defaults.get("allow_meetup_pooling", True):
+        meetups = _meetup_options(participants, float(defaults.get("max_meetup_self_transfer_km", 3.0) or 3.0))
+        solution = finder(meetups=meetups).best() if meetups else None
+        if solution and not solution.meetups:
+            # Not worth it on the common scale. Still offer the plan that spares the cars the most,
+            # in case people do not mind the walk; it is ranked with their own km included.
+            free = {person: [MeetupOption(spot.place, 0.0) for spot in spots] for person, spots in meetups.items()}
+            solution = finder(meetups=free).best(quick=True)
+        if solution and solution.meetups:
+            spots = {
+                person: next(
+                    spot for spot in list_saved_meetup_spots()
+                    if (float(spot["latitude"]), float(spot["longitude"]))
+                    == (meetups[person][number].place.latitude, meetups[person][number].place.longitude)
+                )
+                for person, number in solution.meetups.items()
+            }
+            people, instructions, transfer_km, locations = _build_meetup_variant(participants, spots)
+            results.append(finish(
+                make_driver_set(BALANCED, participants, solution.cars),
+                solution,
+                people,
+                plan_variant="meetup",
+                meetup_instructions=instructions,
+                meetup_total_self_transfer_km=transfer_km,
+                meetup_pickup_locations=locations,
+            ))
+    return results, [*driver_sets, *searched], options["roads"]
+
+
 def _solve_all(participants, destination, driver_sets, *, defaults, pickup_order_rules, ride_together_rules, plan_return_separately):
     """Solve the scored and searched driver sets plus the best meetup variant, on one road matrix."""
     roads = _road_matrix(
@@ -919,6 +1012,8 @@ def _solve_all(participants, destination, driver_sets, *, defaults, pickup_order
         "ride_together_rules": ride_together_rules,
         "plan_return_separately": plan_return_separately,
     }
+    if defaults.get("algorithm", DEFAULT_SOLVER) == "optimal":
+        return _solve_optimal(participants, destination, driver_sets, options)
     known = {frozenset(driver_set.driver_indices) for driver_set in driver_sets if driver_set.name != "Detour-Aware"}
     searched = [
         driver_set
@@ -1002,45 +1097,6 @@ def run_optimization() -> dict[str, Any]:
         "destination_data": asdict(destination),
         "fuel_prices": fuel_prices,
         "impact": build_impact_summary(participants, destination, best_result, roads),
-    }
-
-
-def run_sandbox_optimization(
-    participants,
-    destination,
-    *,
-    plan_return_separately: bool = False,
-    plan_preference: str = "efficiency",
-) -> dict[str, Any]:
-    """Run the normal optimization pipeline on a transient participant pool."""
-
-    validate_ready_state(participants, destination)
-    defaults = get_app_settings()["optimization"]
-    selector = DriverSelector(_participants_for_selection(participants), destination)
-    scores = selector.calculate_all_scores()
-    driver_sets = selector.select_driver_sets()
-    fuel_prices = get_live_fuel_prices()
-    results, driver_sets, _roads = _solve_all(
-        participants,
-        destination,
-        driver_sets,
-        defaults=defaults,
-        pickup_order_rules=[],
-        ride_together_rules=[],
-        plan_return_separately=plan_return_separately,
-    )
-    best_result = max(results, key=common_cost_rank_key, default=None)
-    return {
-        "scores": scores,
-        "driver_sets": driver_sets,
-        "participants": participants,
-        "destination": destination,
-        "trip_results": results,
-        "best_result": best_result,
-        "best_result_reasons": explain_best_result(best_result, results, plan_preference),
-        "plan_preference": normalize_plan_preference(plan_preference),
-        "destination_data": asdict(destination),
-        "fuel_prices": fuel_prices,
     }
 
 
@@ -1185,7 +1241,10 @@ def build_map_payload(include_routes: bool = False) -> dict[str, Any]:
                 passenger = optimization["participants"][passenger_index]
                 if isinstance(passenger, dict):
                     meetup_pickup_locations = _read_value(trip_result, "meetup_pickup_locations") or {}
-                    meetup_pickup = meetup_pickup_locations.get(passenger_index)
+                    # A cached plan went through JSON, which turns the keys into text.
+                    meetup_pickup = meetup_pickup_locations.get(passenger_index) or meetup_pickup_locations.get(
+                        str(passenger_index)
+                    )
                     pickup_payload = meetup_pickup or (
                         passenger.get("pickup_location")
                         if passenger.get("pickup_mode") == "meetup" and passenger.get("pickup_location")

@@ -17,8 +17,8 @@ project, older name.
 
 - 🗺️ Plan a trip on a map: destination, participants, who has a car and how many seats
 - 🚗 Choose drivers and assign passengers
-- 🧠 Optimize routes — local search by default, with simulated annealing, ant colony and
-  exhaustive search under Settings → Advanced optimizer
+- 🧠 Find the best plan — drivers, passengers and pickup order chosen together, proven best for
+  groups up to about 24 people, with other solvers under Settings → Advanced optimizer
 - 🔗 Invite guests by link: they add their own pickup point and time window, no account needed
 - 🍔 Find pizza, kebab, piadina, burgers, coffee and motorway service areas along the route, with their opening hours
 - 🗳️ Let guests vote on what to eat, then add the place that costs all cars the least extra time; departures move earlier, the arrival stays

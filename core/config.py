@@ -25,9 +25,9 @@ APCA_Q = 1.0
 APCA_TAU0 = 0.1
 APCA_SIGMA = 50.0
 
-# Route solver selection (see docs/superpowers/specs/2026-09-10-route-solver-design.md).
-DEFAULT_SOLVER = "local_search"
-SOLVER_CHOICES = ("local_search", "annealing", "ant_colony", "exhaustive")
+# Route solver selection (see docs/superpowers/specs/2026-12-24-optimal-solver.md).
+DEFAULT_SOLVER = "optimal"
+SOLVER_CHOICES = ("optimal", "local_search", "annealing", "ant_colony", "exhaustive")
 
 # Cost estimation in EUR/km by fuel type.
 COST_PER_KM = {
@@ -81,4 +81,5 @@ FAIR_RIDE_RATIO = 1.5
 FAIR_RIDE_SLACK_MIN = 15.0
 COMFORT_KM_PER_MINUTE = 0.5
 CAR_KM = 5.0
+PICKUP_ORDER_KM = 50.0  # picking two people up against a pickup-order rule
 WINDOW_KM_PER_MINUTE = 10.0  # close to the solver's own weight for missed time windows
