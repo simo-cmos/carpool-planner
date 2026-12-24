@@ -11,8 +11,8 @@ Simplified for the **many-origins-to-one-destination** case:
       then proceed to the destination.
 
 The class holds the problem model (nodes, distances, capacities, time windows, rules) and the
-objective; ``solve()`` runs one of four interchangeable search strategies selected by ``solver``:
-``local_search`` (default), ``annealing``, ``ant_colony`` (the original APCA) and ``exhaustive``.
+objective; ``solve()`` runs one of the interchangeable search strategies selected by ``solver``:
+``optimal`` (default, core/plan_finder.py), ``local_search``, ``annealing``, ``ant_colony`` (the original APCA) and ``exhaustive``.
 See docs/superpowers/specs/2026-09-10-route-solver-design.md for the audit and the choice.
 """
 
@@ -21,10 +21,12 @@ import random
 from itertools import permutations, product
 from typing import List, Dict, Tuple, Optional, Callable
 
+from core.carpool_problem import CarpoolProblem, Weights
 from core.logging_config import LOG_INFO, LOG_DEBUG
 from core.models import (
     Participant, Location, RouteAssignment, TripResult,
 )
+from core.plan_finder import PlanFinder
 from core.utils import excess_ride_minutes, haversine_distance
 from core.config import (
     APCA_NUM_ANTS, APCA_NUM_ITERATIONS,
@@ -924,6 +926,7 @@ class APCAAlgorithm:
         """
         self.solver_used = self.solver
         search = {
+            "optimal": self._search_optimal,
             "ant_colony": lambda: self._search_ant_colony(progress_callback),
             "annealing": self._search_annealing,
             "exhaustive": self._search_exhaustive,
@@ -958,6 +961,42 @@ class APCAAlgorithm:
             best_unassigned,
             best_fitness,
         )
+
+    def result_for(self, cars: Dict[int, List[int]]) -> TripResult:
+        """Describe a finished plan, given as passengers in pickup order per driver (participant indices)."""
+        assignment, unassigned = self._local_assignment(cars)
+        return self._build_trip_result(assignment, unassigned, self._evaluate(assignment, unassigned))
+
+    def _local_assignment(self, cars: Dict[int, List[int]]) -> Tuple[Dict[int, List[int]], List[int]]:
+        local = {person: index for index, person in enumerate(self.passenger_indices)}
+        assignment = {d: [local[p] for p in cars[driver]] for d, driver in enumerate(self.driver_indices)}
+        seated = {p for passengers in assignment.values() for p in passengers}
+        unassigned = [p for p in range(self.n) if p not in seated]
+        return assignment, unassigned
+
+    def _search_optimal(self):
+        """The solver behind the app's default, held to this driver set."""
+        def matrices(places):
+            # Its places are everybody's pickup, the driving-capable homes, then the destination.
+            order = {person: node for node, person in enumerate([*self.driver_indices, *self.passenger_indices])}
+            capable = [i for i, person in enumerate(self.participants) if person.can_drive]
+            nodes = [order[i] for i in range(len(self.participants))] + [order[i] for i in capable] + [self.dest_node]
+            return (
+                [[self.dist[a][b] for b in nodes] for a in nodes],
+                [[self._leg_duration_minutes(a, b) for b in nodes] for a in nodes],
+            )
+
+        problem = CarpoolProblem(
+            self.participants,
+            self.destination,
+            matrices=matrices,
+            pickup_order_rules=self.pickup_order_rules,
+            ride_together_rules=self.ride_together_rules,
+            weights=Weights(comfort_per_min=self.comfort_km_per_minute, car=0.0),
+        )
+        cars = PlanFinder(problem).best(self.driver_indices).cars
+        assignment, unassigned = self._local_assignment(cars)
+        return assignment, unassigned, self._evaluate(assignment, unassigned)
 
     # ==================================================================
     # Search strategies

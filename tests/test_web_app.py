@@ -16,13 +16,15 @@ os.environ["DMPROJECT_DATA_DIR"] = str(TEST_DATA_DIR)
 
 from app import database
 from app.costs import _build_mimit_reader, _matches_expected_service_mode, estimate_toll_cost
-from app.database import execute, init_db
+from app.database import execute, init_db, set_setting
 from app.geocoding import friendly_address_label
 from app.main import app
 from app.services.notifier import list_pending_notification_events
 from app.services import build_domain_state, clear_all_data, get_app_settings, get_current_dataset_context, get_participant, get_pickup_order_rules, get_ride_together_rules, get_workspace_backup, list_groups, list_participants, list_saved_destinations, list_saved_meetup_spots, list_trip_history, list_trip_invites, list_trip_responses, run_optimization, save_app_settings, save_participant
 from app.services.planner import common_cost_rank_key
+from app.services.settings import DEFAULT_APP_SETTINGS
 from app.time_utils import time_text_to_minutes
+from core.utils import haversine_distance
 from core.apca import APCAAlgorithm
 from core.driver_selection import DriverSelector
 from core.models import Car, DriverSet, Location, Participant, RouteAssignment, TripResult
@@ -501,7 +503,8 @@ class WebAppTests(unittest.TestCase):
         self.assertIn('buildRasterIcon("/static/icon-destination-flag-pixel.png"', response.text)
         self.assertIn('buildIcon("passenger-pin", "•")', response.text)
 
-    def test_optimization_can_add_meetup_pooling_variant(self) -> None:
+    def _meetup_results(self, spot_extra_km: float) -> list:
+        """Plan with two riders near a Park & Ride, on straight roads plus *spot_extra_km* to reach it."""
         self.client.post(
             "/meetup-spots",
             data={
@@ -548,11 +551,28 @@ class WebAppTests(unittest.TestCase):
             },
         )
 
-        optimization = run_optimization()
+        def roads(places):
+            km = [
+                [
+                    0.0 if start is end else haversine_distance(start, end)
+                    + spot_extra_km * ("Park & Ride Nord" in (start.name, end.name))
+                    for end in places
+                ]
+                for start in places
+            ]
+            return {"distance_km": km, "duration_min": [[value / 42 * 60 for value in row] for row in km]}
 
-        meetup_results = [result for result in optimization["trip_results"] if getattr(result, "plan_variant", "direct") == "meetup"]
+        with patch("app.services.planner.build_route_matrix", side_effect=roads):
+            optimization = run_optimization()
+        return [result for result in optimization["trip_results"] if result.plan_variant == "meetup"]
+
+    def test_optimization_can_add_meetup_pooling_variant(self) -> None:
+        meetup_results = self._meetup_results(spot_extra_km=0.0)
         self.assertTrue(meetup_results)
         self.assertTrue(meetup_results[0].meetup_instructions)
+
+    def test_meetup_that_spares_no_driving_is_not_offered(self) -> None:
+        self.assertEqual(self._meetup_results(spot_extra_km=5.0), [])
 
     def test_public_invite_visit_queues_notification(self) -> None:
         self.client.post(
@@ -1776,8 +1796,8 @@ class WebAppTests(unittest.TestCase):
         optimization = run_optimization()
         self.assertTrue(any(result.return_assignments for result in optimization["trip_results"]))
 
-    def test_settings_store_the_selected_solver_and_default_to_local_search(self) -> None:
-        self.assertEqual(get_app_settings()["optimization"]["algorithm"], "local_search")
+    def test_settings_store_the_selected_solver_and_default_to_the_best_plan(self) -> None:
+        self.assertEqual(get_app_settings()["optimization"]["algorithm"], "optimal")
         base = {
             "num_ants": "12", "num_iterations": "30", "alpha": "1.2", "beta": "2.3", "rho": "0.2",
             "map_latitude": "44.6471", "map_longitude": "10.9252", "map_zoom": "10",
@@ -1787,7 +1807,13 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(get_app_settings()["optimization"]["algorithm"], "annealing")
 
         self.client.post("/settings", data={**base, "algorithm": "not-a-solver"}, follow_redirects=False)
+        self.assertEqual(get_app_settings()["optimization"]["algorithm"], "optimal")
+
+        # Choosing local search now is a choice; having it from before the new default is not.
+        self.client.post("/settings", data={**base, "algorithm": "local_search"}, follow_redirects=False)
         self.assertEqual(get_app_settings()["optimization"]["algorithm"], "local_search")
+        set_setting("app_defaults", {"optimization": {"algorithm": "local_search"}})
+        self.assertEqual(get_app_settings()["optimization"]["algorithm"], "optimal")
 
         page = self.client.get("/settings")
         self.assertIn('id="solver-select"', page.text)
@@ -2305,7 +2331,9 @@ class WebAppTests(unittest.TestCase):
             total_cost_eur=9.0,
         )
 
+        settings = {"optimization": DEFAULT_APP_SETTINGS["optimization"] | {"algorithm": "local_search"}}
         with patch("app.services.planner.run_driver_selection", return_value=selection_payload), \
+             patch("app.services.planner.get_app_settings", return_value=settings), \
              patch("app.services.planner.list_participants", return_value=[{"id": 1}, {"id": 2}, {"id": 3}]), \
              patch("app.services.planner.get_pickup_order_rules", return_value=[]), \
              patch("app.services.planner.build_route_matrix", return_value={"distance_km": [], "duration_min": []}), \
@@ -2326,6 +2354,19 @@ class WebAppTests(unittest.TestCase):
         detour_aware_result = next(result for result in optimization["trip_results"] if result.driver_set_name == "Detour-Aware")
         self.assertEqual(detour_aware_result.plan_preference_used, "detour_aware")
         self.assertGreater(optimization["best_result"].max_route_duration_min, 0.0)
+
+    def test_best_plan_is_never_dearer_than_the_other_plans(self) -> None:
+        """The solver's cost and the cost shown for the finished plan are the same scale."""
+        self.client.post("/sample", follow_redirects=False)
+        optimization = run_optimization()
+        best = optimization["best_result"]
+        self.assertEqual(best.solver_used, "optimal")
+        balanced = optimization["trip_results"][0]
+        self.assertEqual(balanced.driver_set_name, "Balanced")
+        self.assertAlmostEqual(balanced.plan_cost, min(trip.plan_cost for trip in optimization["trip_results"]), places=4)
+        shortest = min(trip.total_distance_km for trip in optimization["trip_results"])
+        fewest = next((t for t in optimization["trip_results"] if t.driver_set_name == "Fewest km"), balanced)
+        self.assertAlmostEqual(fewest.total_distance_km, shortest, places=4)
 
     def test_duplicate_last_trip_creates_backup(self) -> None:
         self.client.post(

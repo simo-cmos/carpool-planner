@@ -48,15 +48,15 @@ class LocalSearchTests(unittest.TestCase):
     def test_matches_brute_force_km_on_random_instances(self) -> None:
         for seed in range(4):
             people, dest = _instance(seed, 2, 6)
-            algo = APCAAlgorithm(people, [0, 1], dest)
+            algo = APCAAlgorithm(people, [0, 1], dest, solver="local_search")
             result = algo.solve()
             self.assertEqual(result.unassigned_passenger_indices, [])
             self.assertAlmostEqual(result.total_distance_km, _min_km(algo), delta=0.01, msg=f"seed {seed}")
 
     def test_is_deterministic(self) -> None:
         people, dest = _instance(7, 3, 12)
-        first = APCAAlgorithm(people, [0, 1, 2], dest).solve()
-        second = APCAAlgorithm(people, [0, 1, 2], dest).solve()
+        first = APCAAlgorithm(people, [0, 1, 2], dest, solver="local_search").solve()
+        second = APCAAlgorithm(people, [0, 1, 2], dest, solver="local_search").solve()
         self.assertEqual(
             [a.passenger_indices for a in first.assignments],
             [a.passenger_indices for a in second.assignments],
@@ -65,14 +65,14 @@ class LocalSearchTests(unittest.TestCase):
     def test_ride_together_pair_stays_in_one_car(self) -> None:
         people, dest = _clustered()
         # P5 (index 7) lives beside D1; forcing it to ride with P0 (index 2) must keep the pair together.
-        result = APCAAlgorithm(people, [0, 1], dest, ride_together_rules=[(2, 7)]).solve()
+        result = APCAAlgorithm(people, [0, 1], dest, solver="local_search", ride_together_rules=[(2, 7)]).solve()
         self.assertTrue(any({2, 7} <= set(a.passenger_indices) for a in result.assignments))
         self.assertEqual(result.unassigned_passenger_indices, [])
 
 
 class EverySolverTests(unittest.TestCase):
     def test_all_solvers_find_the_unbalanced_optimum(self) -> None:
-        for solver in ("local_search", "annealing", "ant_colony", "exhaustive"):
+        for solver in ("optimal", "local_search", "annealing", "ant_colony", "exhaustive"):
             people, dest = _clustered()
             random.seed(1)
             result = APCAAlgorithm(people, [0, 1], dest, solver=solver).solve()
@@ -89,7 +89,7 @@ class EverySolverTests(unittest.TestCase):
 
     def test_unknown_solver_uses_default(self) -> None:
         people, dest = _instance(3, 2, 4)
-        self.assertEqual(APCAAlgorithm(people, [0, 1], dest, solver="bogus").solver, "local_search")
+        self.assertEqual(APCAAlgorithm(people, [0, 1], dest, solver="bogus").solver, "optimal")
 
 
 class ObjectiveTests(unittest.TestCase):

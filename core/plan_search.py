@@ -1,5 +1,8 @@
 """Search every useful driver combination and score plans on one common scale.
 
+The default solver (core/plan_finder.py) picks drivers and routes together and only shares the
+scale; the search here serves the other solvers offered under Settings.
+
 DriverSelector proposes a handful of driver sets from per-driver scores. That misses good
 combinations, because who should drive depends on who else drives. Groups here are small, so this
 module tries the combinations directly and keeps the best ones.
@@ -13,7 +16,7 @@ who has to drive), so an extra car has to earn its place.
 from __future__ import annotations
 
 from itertools import combinations, islice
-from typing import Callable, Sequence
+from typing import Callable, Iterable, Sequence
 
 from core.apca import APCAAlgorithm
 from core.config import CAR_KM, COMFORT_KM_PER_MINUTE, WINDOW_KM_PER_MINUTE
@@ -37,6 +40,11 @@ def plan_cost(total_km: float, excess_min: float, cars: int, window_violation_mi
         + CAR_KM * cars
         + WINDOW_KM_PER_MINUTE * window_violation_min
     )
+
+
+def make_driver_set(name: str, participants: Sequence[Participant], drivers: Iterable[int]) -> DriverSet:
+    drivers = list(drivers)
+    return DriverSet(name, drivers, sum(participants[index].car.available_seats for index in drivers))
 
 
 def _solution_cost(solver: APCAAlgorithm, assignment: dict[int, list[int]]) -> tuple[float, float]:
@@ -124,11 +132,5 @@ def search_driver_sets(
     for name, (_broken, _km, _cost, combo) in winners:
         if any(set(existing.driver_indices) == set(combo) for existing in results):
             continue
-        results.append(
-            DriverSet(
-                name=name,
-                driver_indices=list(combo),
-                total_seats=sum(participants[index].car.available_seats for index in combo),
-            )
-        )
+        results.append(make_driver_set(name, participants, combo))
     return results
