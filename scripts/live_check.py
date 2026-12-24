@@ -6,7 +6,7 @@ way the app expects. It also takes the README screenshots.
     pip install -r requirements.txt playwright && playwright install chromium
     python scripts/live_check.py --screenshots docs/screenshots
 
-It sends about twenty requests to free public services: run it when something changed,
+It sends about thirty requests to free public services: run it when something changed,
 not in a loop. The people are fictional and the places are public landmarks.
 """
 

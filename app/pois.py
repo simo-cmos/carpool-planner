@@ -22,11 +22,13 @@ class FoodLookupUnavailable(RuntimeError):
     """Raised when every Overpass mirror fails, as opposed to a genuine empty result."""
 
 
-OVERPASS_URLS = [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-]
+# Server and seconds to wait for it. They answer in two or three seconds or, when busy, hang
+# until they give up, so the first one gets little time before the next is asked.
+OVERPASS_SERVERS = (
+    ("https://overpass-api.de/api/interpreter", 6),
+    ("https://overpass.private.coffee/api/interpreter", 12),
+    ("https://overpass.kumi.systems/api/interpreter", 12),
+)
 _FOOD_CACHE_LIMIT = 12
 _food_overlay_cache: "OrderedDict[str, list[dict[str, Any]]]" = OrderedDict()
 
@@ -148,13 +150,13 @@ def _build_query(routes: list[list[list[float]]], mode: str, max_distance_km: fl
 def _ask_overpass(query: str) -> list[dict[str, Any]]:
     """Send one query, trying the next server when one is busy."""
     last_error: Exception | None = None
-    for overpass_url in OVERPASS_URLS:
+    for overpass_url, seconds in OVERPASS_SERVERS:
         request = Request(
             overpass_url, data=urlencode({"data": query}).encode("utf-8"), headers={"User-Agent": user_agent()}
         )
         try:
             wait_for_turn("overpass")
-            with urlopen(request, timeout=12) as response:
+            with urlopen(request, timeout=seconds) as response:
                 payload = json.loads(response.read().decode("utf-8"))
             # A server that runs out of time still answers 200, with a remark and half the places.
             if "error" in str(payload.get("remark", "")):
