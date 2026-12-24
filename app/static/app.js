@@ -71,6 +71,17 @@
         map.setView([config.mapDefaults.latitude, config.mapDefaults.longitude], config.mapDefaults.zoom);
     }
 
+    // Names and addresses come from guests through the public invite form, so never trust them as HTML.
+    function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+    }
+
+    function durationText(minutes) {
+        if (minutes == null) return "time unavailable";
+        const total = Math.round(minutes);
+        return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, "0")}`;
+    }
+
     function buildIcon(className, label) {
         if (!hasMap) return null;
         return L.divIcon({
@@ -243,7 +254,7 @@
             if (!payload.error) {
                 applyPointToForm(target, latitude, longitude, payload.display_name, payload.label);
                 if (hasMap && activeSelectionMarker) {
-                    activeSelectionMarker.bindPopup(`<strong>Selected ${target}</strong><br>${payload.display_name}`).openPopup();
+                    activeSelectionMarker.bindPopup(`<strong>Selected ${target}</strong><br>${escapeHtml(payload.display_name)}`).openPopup();
                 }
             }
         } catch (_error) {}
@@ -259,7 +270,7 @@
         }).addTo(map);
         activeSelectionMarker.bindPopup(
             displayName
-                ? `<strong>Selected ${target}</strong><br>${displayName}`
+                ? `<strong>Selected ${target}</strong><br>${escapeHtml(displayName)}`
                 : `<strong>Selected ${target}</strong><br>Drag to refine the point`
         ).openPopup();
         savePendingSelection(target, latitude, longitude, displayName || "");
@@ -279,7 +290,7 @@
             const button = document.createElement("button");
             button.type = "button";
             button.className = "search-result";
-            button.innerHTML = `<strong>${result.label || result.display_name.split(",")[0]}</strong><span>${result.display_name}</span>`;
+            button.innerHTML = `<strong>${escapeHtml(result.label || result.display_name.split(",")[0])}</strong><span>${escapeHtml(result.display_name)}</span>`;
             button.addEventListener("click", () => {
                 onSelect(result);
                 container.classList.remove("open");
@@ -303,19 +314,19 @@
     }
 
     function routeToggleMarkup(route, index) {
-        const durationText = route.duration_min == null ? "time unavailable" : `${Math.round(route.duration_min)} min`;
+        const drivingTime = durationText(route.duration_min);
         const passengerText = route.passenger_names.length
             ? `${route.passenger_names.length} passenger${route.passenger_names.length === 1 ? "" : "s"}`
             : "Solo drive";
         return `
             <label class="route-toggle">
                 <div class="route-toggle-head">
-                    <span class="route-toggle-title"><span class="swatch" style="background:${route.color}"></span>${route.driver_name}</span>
+                    <span class="route-toggle-title"><span class="swatch" style="background:${route.color}"></span>${escapeHtml(route.driver_name)}</span>
                     <input type="checkbox" checked data-route-index="${index}">
                 </div>
                 <div class="route-toggle-badges">
                     <span class="route-chip">${route.distance_km.toFixed(1)} km</span>
-                    <span class="route-chip">${durationText}</span>
+                    <span class="route-chip">${drivingTime}</span>
                     <span class="route-chip">${passengerText}</span>
                 </div>
             </label>
@@ -334,7 +345,7 @@
         routeSets.forEach((routeSet) => {
             const option = document.createElement("option");
             option.value = String(routeSet.route_set_index);
-            option.textContent = `${routeSet.driver_set_name} (${routeSet.total_distance_km.toFixed(1)} km)`;
+            option.textContent = `${routeSet.title} (${routeSet.total_distance_km.toFixed(0)} km)`;
             if ((selectedRouteSetIndex === "best" && routeSet.selected) || String(selectedRouteSetIndex) === String(routeSet.route_set_index)) {
                 option.selected = true;
                 selectedRouteSetIndex = String(routeSet.route_set_index);
@@ -363,7 +374,7 @@
                 opacity: participant.active_in_trip ? 1 : 0.45,
                 zIndexOffset: 1100,
             }).bindPopup(
-                `<strong>${participant.name}</strong><br>${participant.location_name}<br>` +
+                `<strong>${escapeHtml(participant.name)}</strong><br>${escapeHtml(participant.location_name)}<br>` +
                 `${participant.active_in_trip ? "Included in this trip" : "Parked for later"}<br>` +
                 `${participant.can_drive ? "Potential driver" : "Passenger"}<br>` +
                 `<button type="button" class="popup-edit" data-edit-id="${participant.id}">Edit this participant</button>`
@@ -374,7 +385,7 @@
 
         (payload.meetup_spots || []).forEach((spot) => {
             const participantText = (spot.participant_names || []).length
-                ? `<br>Used by: ${(spot.participant_names || []).join(", ")}`
+                ? `<br>Used by: ${escapeHtml((spot.participant_names || []).join(", "))}`
                 : "";
             markerCluster.addLayer(
                 L.marker([spot.latitude, spot.longitude], {
@@ -382,8 +393,8 @@
                     icon: meetupIcon,
                     zIndexOffset: 1200,
                 }).bindPopup(
-                    `<strong>Meetup spot</strong><br>${spot.name}` +
-                    `${spot.address_text ? `<br>${spot.address_text}` : ""}` +
+                    `<strong>Meetup spot</strong><br>${escapeHtml(spot.name)}` +
+                    `${spot.address_text ? `<br>${escapeHtml(spot.address_text)}` : ""}` +
                     participantText
                 )
             );
@@ -395,7 +406,7 @@
                     title: payload.destination.name,
                     icon: destinationIcon,
                     zIndexOffset: 1500,
-                }).bindPopup(`<strong>Active destination in use</strong><br>${payload.destination.name}`)
+                }).bindPopup(`<strong>Active destination in use</strong><br>${escapeHtml(payload.destination.name)}`)
             );
         }
 
@@ -409,11 +420,11 @@
                     opacity: isSelectedRouteSet ? 0.82 : 0.2,
                     dashArray: isSelectedRouteSet ? null : "10 8",
                 }).bindPopup(
-                    `<strong>${routeSet.driver_set_name}</strong><br>` +
-                    `${route.driver_name}<br>` +
-                    `Passengers: ${route.passenger_names.length ? route.passenger_names.join(", ") : "none"}<br>` +
+                    `<strong>${escapeHtml(routeSet.title)}</strong><br>` +
+                    `${escapeHtml(route.driver_name)}<br>` +
+                    `Passengers: ${route.passenger_names.length ? escapeHtml(route.passenger_names.join(", ")) : "none"}<br>` +
                     `Distance: ${route.distance_km.toFixed(1)} km<br>` +
-                    `Time: ${route.duration_min ? Math.round(route.duration_min) + " min" : "time unavailable"}`
+                    `Time: ${durationText(route.duration_min)}`
                 );
                 routesLayer.addLayer(polyline);
                 if (isSelectedRouteSet) {
@@ -427,7 +438,7 @@
                             iconAnchor: [13, 13],
                         });
                         const marker = L.marker([pickup.latitude, pickup.longitude], { icon: labelIcon }).bindPopup(
-                            `<strong>Pickup ${pickup.order}</strong><br>${pickup.name}`
+                            `<strong>Pickup ${pickup.order}</strong><br>${escapeHtml(pickup.name)}`
                         );
                         pickupLayer.addLayer(marker);
                         pickupMarkers.push(marker);
@@ -458,7 +469,7 @@
         if (summaryElement) {
             if (selectedRouteSet) {
                 summaryElement.classList.remove("muted");
-                summaryElement.innerHTML = `<strong>${selectedRouteSet.driver_set_name}</strong><span>Fitness ${selectedRouteSet.fitness.toFixed(3)}</span><span>${selectedRouteSet.total_distance_km.toFixed(1)} km</span><span>${selectedRouteSet.total_duration_min == null ? "time unavailable" : Math.round(selectedRouteSet.total_duration_min) + " min"}</span>`;
+                summaryElement.innerHTML = `<strong>${escapeHtml(selectedRouteSet.title)}</strong><span>${selectedRouteSet.total_distance_km.toFixed(0)} km</span>`;
             } else {
                 summaryElement.classList.add("muted");
                 summaryElement.textContent = "Run optimization to preview routes on the map.";
@@ -508,7 +519,7 @@
                     ? `<br>Detour: ~${point.detour_km.toFixed(1)} km / ${Math.max(1, Math.round(point.detour_min))} min`
                     : "";
             const marker = L.marker([point.latitude, point.longitude], { icon, zIndexOffset: -200 }).bindPopup(
-                `<strong>${point.name}</strong><br>${point.kind.toUpperCase()}<br>${point.distance_to_route_km.toFixed(2)} km from route${detourLine}`
+                `<strong>${escapeHtml(point.name)}</strong><br>${point.kind.toUpperCase()}<br>${point.distance_to_route_km.toFixed(2)} km from route${detourLine}`
             );
             foodLayer.addLayer(marker);
             foodMarkers.push(marker);
@@ -637,7 +648,7 @@
                     applyPointToForm(mapTarget.value, latitude.toFixed(6), longitude.toFixed(6), result.display_name, result.label);
                     placeActiveSelectionMarker(mapTarget.value, latitude, longitude, result.display_name);
                 });
-            }, 120);
+            }, 450);
         });
     }
 
@@ -657,7 +668,7 @@
                     applyPointToForm(target, latitude.toFixed(6), longitude.toFixed(6), result.display_name, result.label);
                     placeActiveSelectionMarker(target, latitude, longitude, result.display_name);
                 });
-            }, 120);
+            }, 450);
         });
     }
 
@@ -718,17 +729,9 @@
         });
     }
 
-    function updateOrderBadges() {
-        if (!participantTableBody) return;
-        participantTableBody.querySelectorAll("tr[data-participant-row]").forEach((row, index) => {
-            const badge = row.querySelector(".order-badge");
-            if (badge) badge.textContent = String(index + 1);
-        });
-    }
-
     async function persistParticipantOrder() {
         if (!participantTableBody) return;
-        const order = Array.from(participantTableBody.querySelectorAll("tr[data-participant-row]"))
+        const order = Array.from(participantTableBody.querySelectorAll("[data-participant-row]"))
             .map((row) => row.dataset.participantRow)
             .join(",");
         const body = new URLSearchParams({ order });
@@ -742,7 +745,7 @@
     }
 
     if (participantTableBody) {
-        participantTableBody.querySelectorAll("tr[data-participant-row]").forEach((row) => {
+        participantTableBody.querySelectorAll("[data-participant-row]").forEach((row) => {
             row.addEventListener("dragstart", () => {
                 draggedRow = row;
                 row.classList.add("dragging-row");
@@ -750,7 +753,6 @@
             row.addEventListener("dragend", () => {
                 row.classList.remove("dragging-row");
                 draggedRow = null;
-                updateOrderBadges();
                 persistParticipantOrder();
             });
             row.addEventListener("dragover", (event) => {
@@ -761,7 +763,6 @@
                 participantTableBody.insertBefore(draggedRow, insertBefore ? row : row.nextSibling);
             });
         });
-        updateOrderBadges();
     }
 
     function showToast(message, isError = false) {
@@ -804,6 +805,17 @@
                 /* private mode: choice just won't persist */
             }
         });
+    }
+
+    if (pageGuide) {
+        // The guide greets you once per page, then stays folded until you open it.
+        const guideKey = `dmproject.guide.${window.location.pathname}`;
+        try {
+            if (window.localStorage.getItem(guideKey)) pageGuide.open = false;
+            window.localStorage.setItem(guideKey, "seen");
+        } catch (_error) {
+            /* storage blocked: the guide just stays open */
+        }
     }
 
     const themeToggle = document.getElementById("theme-toggle");
@@ -856,7 +868,8 @@
         const copyButton = event.target.closest("[data-copy-text]");
         if (!copyButton) return;
         event.preventDefault();
-        const text = copyButton.dataset.copyText || "";
+        let text = copyButton.dataset.copyText || "";
+        if (text.startsWith("/invite/")) text = window.location.origin + text;
         navigator.clipboard
             .writeText(text)
             .then(() => showToast(copyButton.dataset.copyDone || "Link copied"))
@@ -868,12 +881,20 @@
     });
 
     const workspaceTabs = Array.from(document.querySelectorAll("[role=tab][data-tab]"));
+    // A map click should fill the form you are looking at.
+    function syncMapTarget(slug) {
+        if (!mapTarget) return;
+        if (slug === "people") mapTarget.value = "participant";
+        if (slug === "places") mapTarget.value = "destination";
+    }
+    syncMapTarget(document.querySelector("[data-active-tab]")?.dataset.activeTab);
     function activateWorkspaceTab(slug) {
         if (!workspaceTabs.length) return;
         workspaceTabs.forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.tab === slug)));
         document.querySelectorAll(".ws-panel").forEach((panel) => {
             panel.hidden = panel.id !== `panel-${slug}`;
         });
+        syncMapTarget(slug);
         // Keep ?tab= in sync so a reload or a shared link opens the same panel.
         const url = new URL(window.location.href);
         url.searchParams.set("tab", slug);
@@ -891,6 +912,11 @@
         mapElement?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
+    // After adding someone, be ready for the next one (not on touch, where it would open the keyboard).
+    if (scrollTarget === "participants-panel" && participantNameInput && window.matchMedia("(pointer: fine)").matches) {
+        participantNameInput.focus({ preventScroll: true });
+    }
+
     if (scrollTarget) {
         const targetElement = document.getElementById(scrollTarget);
         if (targetElement) {
@@ -907,6 +933,16 @@
             }, 80);
         }
     }
+
+    // Coordinates win over the address on the server, so retyping an address must drop the old pin.
+    [
+        [destinationAddressInput, destinationLatitudeInput, destinationLongitudeInput],
+        [participantAddressInput, participantLatitudeInput, participantLongitudeInput, participantLocationNameInput],
+        [meetupSpotAddressInput, meetupSpotLatitudeInput, meetupSpotLongitudeInput],
+    ].forEach(([address, ...derived]) => {
+        if (!address) return;
+        address.addEventListener("input", () => derived.forEach((input) => { if (input) input.value = ""; }));
+    });
 
     attachFormAutocomplete(destinationAddressInput, destinationAddressResults, "destination");
     attachFormAutocomplete(participantAddressInput, participantAddressResults, "participant");

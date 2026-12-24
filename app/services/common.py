@@ -553,6 +553,7 @@ def serialize_optimization(payload: dict[str, Any]) -> dict[str, Any]:
             "destination_arrival_time": assignment.destination_arrival_time,
             "return_departure_time": assignment.return_departure_time,
             "pickup_schedule": assignment.pickup_schedule,
+            "ride_minutes": list(getattr(assignment, "ride_minutes", [])),
             "time_window_violation_min": assignment.time_window_violation_min,
         }
 
@@ -574,6 +575,8 @@ def serialize_optimization(payload: dict[str, Any]) -> dict[str, Any]:
             "max_route_duration_min": result.max_route_duration_min,
             "route_duration_spread_min": result.route_duration_spread_min,
             "max_detour_ratio": result.max_detour_ratio,
+            "longest_ride_min": getattr(result, "longest_ride_min", 0.0),
+            "plan_cost": getattr(result, "plan_cost", 0.0),
             "assignments": [serialize_assignment(assignment) for assignment in result.assignments],
             "total_time_window_violation_min": result.total_time_window_violation_min,
             "return_total_time_window_violation_min": result.return_total_time_window_violation_min,

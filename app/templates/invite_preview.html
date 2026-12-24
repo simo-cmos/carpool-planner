@@ -10,6 +10,7 @@
 <body>
     <main class="page">
         {% include "_language_selector.html" %}
+        <section class="banner success">{{ t("Saved. The organizer can see your details, and you can change them from this page.") }}</section>
         <section class="panel">
             <p class="eyebrow">{{ t("Guest Preview") }}</p>
             <h1>{{ invite.trip_name }}</h1>
@@ -70,7 +71,7 @@
                     <select name="route_set_index">
                         {% for route_set in sandbox_map_payload.route_sets %}
                         <option value="{{ route_set.route_set_index }}" {% if route_set.route_set_index == chosen_route_set_index %}selected{% endif %}>
-                            {{ route_set.driver_set_name }} · {{ '%.1f'|format(route_set.total_distance_km) }} km{% if route_set.total_duration_min %} · {{ '%.0f'|format(route_set.total_duration_min) }} min{% endif %}
+                            {{ route_set.title }} · {{ '%.1f'|format(route_set.total_distance_km) }} km{% if route_set.total_duration_min %} · {{ duration(route_set.total_duration_min) }}{% endif %}
                         </option>
                         {% endfor %}
                     </select>
@@ -78,7 +79,7 @@
                 <button type="submit">{{ t("Show this route option") }}</button>
             </form>
             <div class="badge-row">
-                <span class="badge">{{ t("Showing") }} {{ selected_trip.driver_set_name if selected_trip else sandbox.best_result.driver_set_name }}</span>
+                <span class="badge">{{ t("Showing") }} {{ plan_title(selected_trip or sandbox.best_result, sandbox.participants) }}</span>
                 <span class="badge">{{ '%.1f'|format(selected_trip.total_distance_km if selected_trip else sandbox.best_result.total_distance_km) }} km</span>
                 <span class="badge">EUR {{ '%.2f'|format(selected_trip.total_cost_eur if selected_trip else sandbox.best_result.total_cost_eur) }}</span>
                 <span class="badge">{{ (selected_trip.assignments|length) if selected_trip else (sandbox.best_result.assignments|length) }} {{ t("Cars available right now") }}</span>
@@ -117,7 +118,7 @@
                     <div class="badge-row">
                         <span class="badge">{{ assignment.passenger_indices|length }} {{ t("passengers") }}</span>
                         <span class="badge">{{ '%.2f'|format(assignment.route_distance_km) }} km</span>
-                        <span class="badge">{{ '%.0f'|format(assignment.route_duration_min or 0) }} min</span>
+                        <span class="badge">{{ duration(assignment.route_duration_min) }}</span>
                         <span class="badge">EUR {{ '%.2f'|format(assignment.route_cost_eur) }}</span>
                         <span class="badge">EUR {{ '%.2f'|format(assignment.cost_per_person_eur) }}/person</span>
                     </div>
@@ -154,7 +155,7 @@
                 {% for response in responses %}
                 <article class="mini-card">
                     <strong>{{ response.name }}</strong>
-                    <span class="muted">{{ response.location_name }}</span>
+                    {% if response.location_name != response.name %}<span class="muted">{{ response.location_name }}</span>{% endif %}
                     <span class="muted">{% if response.has_car %}{{ t("Can drive") }}{% if response.vehicle_type == 'motorbike' %} · {{ t("Motorbike") }}{% endif %}{% else %}{{ t("Passenger only") }}{% endif %} · {{ response.role_tag }}</span>
                 </article>
                 {% endfor %}

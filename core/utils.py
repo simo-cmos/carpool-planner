@@ -6,6 +6,7 @@ Geographic distance calculations.
 
 import math
 
+from core.config import FAIR_RIDE_RATIO, FAIR_RIDE_SLACK_MIN
 from core.models import Location
 
 
@@ -103,3 +104,8 @@ def get_sample_data():
         ),
     ]
     return participants, destination
+
+
+def excess_ride_minutes(ride_min: float, direct_min: float) -> float:
+    """Minutes of a ride beyond what is fair for somebody whose direct drive takes *direct_min*."""
+    return max(ride_min - (direct_min * FAIR_RIDE_RATIO + FAIR_RIDE_SLACK_MIN), 0.0)

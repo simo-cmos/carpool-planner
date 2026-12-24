@@ -133,6 +133,7 @@ class RouteAssignment:
     destination_arrival_time: Optional[str] = None
     return_departure_time: Optional[str] = None
     pickup_schedule: List[str] = field(default_factory=list)
+    ride_minutes: List[float] = field(default_factory=list)  # driver first, then each passenger
     time_window_violation_min: float = 0.0
 
 
@@ -153,6 +154,10 @@ class TripResult:
     max_route_duration_min: float = 0.0
     route_duration_spread_min: float = 0.0
     max_detour_ratio: float = 0.0
+    longest_ride_min: float = 0.0
+    excess_ride_min: float = 0.0
+    broken_rules: int = 0
+    plan_cost: float = 0.0
     return_assignments: List[RouteAssignment] = field(default_factory=list)
     return_total_distance_km: float = 0.0
     return_total_cost_eur: float = 0.0

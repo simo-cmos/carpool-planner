@@ -12,7 +12,7 @@ from pathlib import Path
 import threading
 import time
 from time import perf_counter
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlencode, urlparse
 from urllib.request import Request as UrlRequest, urlopen
 
 import io
@@ -137,7 +137,7 @@ FLASH_MESSAGES = {
     "workspace-imported": "Workspace backup imported. Your current trip was saved first.",
 }
 LANGUAGE_COOKIE_NAME = "dmproject_lang"
-STATIC_ASSET_VERSION = "20260910-solvers-merge"
+STATIC_ASSET_VERSION = "20261224-ux"
 FOOD_STOP_VOTE_OPTIONS = {
     "mcdonalds": "🍟 McDonald's",
     "burger_king": "🍔 Burger King",
@@ -171,6 +171,7 @@ SCROLL_TARGET_TABS = {
     "destination-panel": "places",
     "meetup-spots-panel": "places",
     "participants-panel": "people",
+    "participant-form-panel": "people",
     "map-panel": None,
     "driver-selection-section": "results",
     "optimization-results-section": "results",
@@ -186,10 +187,12 @@ SCROLL_TARGET_PAGES = {
 }
 
 
-def build_next_action(onboarding: dict[str, bool], has_plan: bool) -> dict[str, str]:
+def build_next_action(onboarding: dict[str, bool], has_plan: bool, pending_replies: int = 0) -> dict[str, str]:
     """Pick the single most useful next step for the home page."""
     if not onboarding["has_destination"]:
         return {"label": "Set a destination", "href": "/plan?tab=places"}
+    if pending_replies:
+        return {"label": "Import guest replies", "href": "/share?scroll=guest-invites-panel"}
     if not onboarding["has_participants"]:
         return {"label": "Add people", "href": "/plan?tab=people"}
     if not onboarding["has_driver"]:
@@ -198,6 +201,27 @@ def build_next_action(onboarding: dict[str, bool], has_plan: bool) -> dict[str, 
         return {"label": "Run the plan", "href": "/optimization", "method": "post"}
     return {"label": "Share the plan", "href": "/share"}
 
+
+def plan_title(trip, participants: list) -> str:
+    """Name a plan after its drivers; set names like "Best Score" say nothing to the group.
+
+    Accepts both the cached dict payload and the result objects the guest preview works with.
+    """
+    def read(item, key):
+        return item[key] if isinstance(item, dict) else getattr(item, key)
+
+    return " + ".join(
+        str(read(participants[read(assignment, "driver_index")], "name")) for assignment in read(trip, "assignments")
+    )
+
+
+def duration_text(minutes: float | None) -> str:
+    """Format minutes as '45 min' or '1 h 20'."""
+    total = round(minutes or 0)
+    return f"{total} min" if total < 60 else f"{total // 60} h {total % 60:02d}"
+
+
+templates.env.globals.update(plan_title=plan_title, duration=duration_text)
 
 app = FastAPI(title="Drivers Manager")
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
@@ -670,7 +694,9 @@ def build_context(request: Request, **extra: object) -> dict[str, object]:
         synced_response_count = current_dataset.get("response_count") if is_active_dataset else None
         invite = invite | {
             "public_link": public_link,
-            "whatsapp_url": f"https://wa.me/?text={quote(public_link)}" if guest_public_base_url else "",
+            "whatsapp_url": (
+                f"https://wa.me/?text={quote(_build_invite_message(invite, public_link))}" if guest_public_base_url else ""
+            ),
             "is_active_dataset": is_active_dataset,
             "has_new_responses": is_active_dataset and invite.get("response_count", 0) != synced_response_count,
             "synced_response_count": synced_response_count,
@@ -708,6 +734,11 @@ def build_context(request: Request, **extra: object) -> dict[str, object]:
         "has_driver": active_driver_count > 0,
         "has_history": len(list_trip_history()) > 0,
     }
+    pending_guest_replies = sum(
+        max(int(invite.get("response_count") or 0) - int(invite.get("imported_count") or 0), 0)
+        for invite in trip_invites
+        if invite.get("status") == "open"
+    )
     return {
         "participants": participants,
         "active_participants": active_participants,
@@ -735,15 +766,14 @@ def build_context(request: Request, **extra: object) -> dict[str, object]:
         "settings": defaults,
         "solver_catalog": SOLVER_CATALOG,
         "editing_participant": None,
+        "participant_form": None,
         "field_errors": {},
         "onboarding": onboarding,
         "onboarding_complete": all(onboarding.values()),
-        "next_action": build_next_action(onboarding, extra.get("optimization") is not None),
-        "pending_guest_replies": sum(
-            max(int(invite.get("response_count") or 0) - int(invite.get("imported_count") or 0), 0)
-            for invite in trip_invites
-            if invite.get("status") == "open"
+        "next_action": build_next_action(
+            onboarding, extra.get("optimization") is not None, pending_guest_replies
         ),
+        "pending_guest_replies": pending_guest_replies,
         "active_page": active_page,
         "page_links": [
             {
@@ -840,35 +870,62 @@ def _resolve_share_context(route_set_index: int | None):
 
 
 def _build_share_summary(chosen_trip: dict[str, object], optimization: dict[str, object], destination: dict[str, object] | None) -> str:
-    """Build a concise text summary suitable for WhatsApp sharing."""
-    lines = [
-        f"Carpool plan: {chosen_trip['driver_set_name']}",
-        f"Destination: {destination['name']}" if destination else "Destination: not set",
-        f"Fitness: {chosen_trip['fitness']:.4f}",
-        f"Distance: {chosen_trip['total_distance_km']:.2f} km",
-        f"Estimated cost: EUR {chosen_trip['total_cost_eur']:.2f}",
-        "",
-        "Routes:",
-    ]
+    """Build the message for the group chat: who rides with whom, and when."""
     participants = optimization["participants"]
+    lines = [f"Carpool to {destination['name']}" if destination else "Carpool plan"]
+    if destination and destination.get("target_arrival_time"):
+        lines.append(f"Arrival: {destination['target_arrival_time']}")
     for assignment in chosen_trip["assignments"]:
-        driver_name = participants[assignment["driver_index"]]["name"]
-        passenger_names = [participants[index]["name"] for index in assignment["passenger_indices"]]
-        rider_text = ", ".join(passenger_names) if passenger_names else "solo drive"
-        lines.append(
-            f"- {driver_name}: {rider_text} | {assignment['route_distance_km']:.1f} km | EUR {assignment['route_cost_eur']:.2f}"
-        )
-        if assignment.get("outbound_departure_time"):
-            lines.append(f"  departs {assignment['outbound_departure_time']}")
+        driver = participants[assignment["driver_index"]]["name"]
+        departure = assignment.get("outbound_departure_time")
+        lines.extend(["", f"{driver} drives" + (f", leaves at {departure}" if departure else "")])
+        for order, passenger_index in enumerate(assignment["passenger_indices"]):
+            schedule = assignment.get("pickup_schedule") or []
+            stop = schedule[order] if order < len(schedule) else participants[passenger_index]["name"]
+            lines.append(f"- {stop}")
+        if not assignment["passenger_indices"]:
+            lines.append("- no passengers")
         if assignment.get("destination_arrival_time"):
-            lines.append(f"  arrives {assignment['destination_arrival_time']}")
-        for stop in assignment.get("pickup_schedule", []):
-            lines.append(f"  {stop}")
+            lines.append(f"Arrives around {assignment['destination_arrival_time']}")
+    left_out = [participants[index]["name"] for index in chosen_trip.get("unassigned_passenger_indices") or []]
+    if left_out:
+        lines.extend(["", f"Still without a seat: {', '.join(left_out)}"])
     if chosen_trip.get("meetup_instructions"):
-        lines.extend(["", "Meetup instructions:"])
-        for instruction in chosen_trip["meetup_instructions"]:
-            lines.append(f"- {instruction}")
+        lines.extend(["", "Meetup points:"])
+        lines.extend(f"- {instruction}" for instruction in chosen_trip["meetup_instructions"])
+    lines.extend(
+        ["", f"Total: {chosen_trip['total_distance_km']:.0f} km, about EUR {chosen_trip['total_cost_eur']:.2f} for fuel and tolls"]
+    )
     return "\n".join(lines)
+
+
+def _build_maps_url(chosen_trip: dict[str, object], assignment: dict[str, object], participants: list, destination: dict[str, object] | None) -> str:
+    """Google Maps directions for one car, starting from wherever the driver opens it.
+
+    See https://developers.google.com/maps/documentation/urls/get-started. Google documents up to
+    nine waypoints, but only three in mobile browsers.
+    """
+    if destination is None:
+        return ""
+    meetups = chosen_trip.get("meetup_pickup_locations") or {}
+    stops = []
+    for index in assignment["passenger_indices"]:
+        passenger = participants[index]
+        place = (
+            meetups.get(str(index))
+            or meetups.get(index)
+            or (passenger.get("pickup_location") if passenger.get("pickup_mode") == "meetup" else None)
+            or passenger["location"]
+        )
+        stops.append(f"{place['latitude']:.6f},{place['longitude']:.6f}")
+    parameters = {
+        "api": "1",
+        "destination": f"{float(destination['latitude']):.6f},{float(destination['longitude']):.6f}",
+        "travelmode": "driving",
+    }
+    if stops:
+        parameters["waypoints"] = "|".join(stops)
+    return f"https://www.google.com/maps/dir/?{urlencode(parameters)}"
 
 
 def _build_driver_messages(chosen_trip: dict[str, object], optimization: dict[str, object], destination: dict[str, object] | None) -> list[dict[str, str]]:
@@ -880,16 +937,28 @@ def _build_driver_messages(chosen_trip: dict[str, object], optimization: dict[st
         driver = participants[assignment["driver_index"]]["name"]
         riders = [participants[index]["name"] for index in assignment["passenger_indices"]]
         lines = [f"{driver}, you drive to {destination_name}."]
+        if assignment.get("outbound_departure_time"):
+            lines.append(f"Leave at {assignment['outbound_departure_time']}.")
         lines.append("Pick up: " + (", ".join(riders) if riders else "nobody, you go solo."))
         for stop in assignment.get("pickup_schedule", []):
             lines.append(f"  {stop}")
-        if assignment.get("outbound_departure_time"):
-            lines.append(f"Leave at {assignment['outbound_departure_time']}.")
         if assignment.get("destination_arrival_time"):
             lines.append(f"Arrive around {assignment['destination_arrival_time']}.")
         lines.append(f"About {assignment['route_distance_km']:.0f} km, EUR {assignment['cost_per_person_eur']:.2f} per person.")
+        preview = "\n".join(lines)  # the page has a button for the route, so it skips the long link
+        maps_url = _build_maps_url(chosen_trip, assignment, participants, destination)
+        if maps_url:
+            lines.append(f"Route: {maps_url}")
         text = "\n".join(lines)
-        messages.append({"driver": driver, "text": text, "whatsapp_url": f"https://wa.me/?text={quote(text)}"})
+        messages.append(
+            {
+                "driver": driver,
+                "text": text,
+                "preview": preview,
+                "maps_url": maps_url,
+                "whatsapp_url": f"https://wa.me/?text={quote(text)}",
+            }
+        )
     return messages
 
 
@@ -906,13 +975,15 @@ def _render_app_page(request: Request, page: str):
     if active_tab not in {tab["slug"] for tab in WORKSPACE_TABS}:
         active_tab = "people"
     driver_messages: list[dict[str, str]] = []
-    share_plan_name = ""
+    share_plan_title = ""
+    group_message = ""
     share_route_set_index = 0
     if page == "share" and get_cached_optimization_result() is not None:
         shared_optimization, chosen_trip, chosen_index = _resolve_share_context(None)
         if chosen_trip is not None:
             driver_messages = _build_driver_messages(chosen_trip, shared_optimization, get_destination())
-            share_plan_name = str(chosen_trip["driver_set_name"])
+            share_plan_title = plan_title(chosen_trip, shared_optimization["participants"])
+            group_message = _build_share_summary(chosen_trip, shared_optimization, get_destination())
             share_route_set_index = chosen_index
     return render_home(
         request,
@@ -924,7 +995,8 @@ def _render_app_page(request: Request, page: str):
         active_tab=active_tab,
         workspace_tabs=WORKSPACE_TABS,
         driver_messages=driver_messages,
-        share_plan_name=share_plan_name,
+        share_plan_title=share_plan_title,
+        group_message=group_message,
         share_route_set_index=share_route_set_index,
         share_postmark_date=date.today().strftime("%d.%m.%Y"),
     )
@@ -1093,6 +1165,7 @@ def _build_sandbox_map_payload(sandbox: dict[str, object] | None) -> dict[str, o
             {
                 "route_set_index": trip_index,
                 "driver_set_name": trip_result.driver_set_name,
+                "title": plan_title(trip_result, sandbox["participants"]),
                 "selected": trip_result.driver_set_name == getattr(best_result, "driver_set_name", ""),
                 "fitness": trip_result.fitness,
                 "total_distance_km": total_distance,
@@ -1361,6 +1434,12 @@ def _build_invite_sandbox_view(
         return None, str(error)
 
 
+def _build_invite_message(invite: dict[str, object], public_link: str) -> str:
+    """Text a guest receives with the link, so the chat shows what it is about."""
+    arrival = f", {invite['target_arrival_time']}" if invite.get("target_arrival_time") else ""
+    return f"{invite['trip_name']}: {invite['destination_name']}{arrival}\n{public_link}"
+
+
 def _build_invite_public_link(token: str, public_base_url: str | None) -> str:
     """Return the best externally shareable invite link available."""
     base = (public_base_url or "").strip().rstrip("/")
@@ -1449,6 +1528,7 @@ def create_or_update_participant(
 ):
     """Save a participant from the web form."""
     LOG_INFO(f"save participant request — name={name!r}, id={participant_id!r}")
+    submitted = dict(locals())
     field_errors: dict[str, str] = {}
 
     def _participant_form_error():
@@ -1467,7 +1547,9 @@ def create_or_update_participant(
             editing_participant=get_participant(int(participant_id))
             if participant_id.strip().isdigit()
             else None,
-            scroll_target="participants-panel",
+            # Show what was typed, not the stored row, so one wrong field does not cost the rest.
+            participant_form={key: value for key, value in submitted.items() if key != "request"},
+            scroll_target="participant-form-panel",
         )
 
     try:
