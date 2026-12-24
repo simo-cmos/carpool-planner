@@ -146,7 +146,14 @@ def main() -> None:
             routes = [route["geometry"] for route in best["routes"]]
             for mode, least in (("pizza", 100), ("service_area", 1), ("all", 300)):
                 started = time.monotonic()
-                answer = page.request.post(f"{BASE}/api/route-food", data={"routes": routes, "mode": mode}, timeout=120_000).json()
+                for attempt in range(3):
+                    answer = page.request.post(
+                        f"{BASE}/api/route-food", data={"routes": routes, "mode": mode}, timeout=120_000
+                    ).json()
+                    if "error" not in answer:
+                        break
+                    print(f"     food servers busy, attempt {attempt + 1}", flush=True)
+                    time.sleep(20)
                 found = answer.get("found", 0)
                 check(f"food on the map: {mode}", found >= least, f"{found} found in {time.monotonic() - started:.1f} s")
 
