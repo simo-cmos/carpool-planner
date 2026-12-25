@@ -2375,9 +2375,11 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(best.solver_used, "optimal")
         balanced = optimization["trip_results"][0]
         self.assertEqual(balanced.driver_set_name, "Balanced")
-        self.assertAlmostEqual(balanced.plan_cost, min(trip.plan_cost for trip in optimization["trip_results"]), places=4)
-        # Meetups save the cars some km that the riders cover themselves.
-        shortest = min(trip.total_distance_km for trip in optimization["trip_results"] if trip.plan_variant == "direct")
+        # The example also has a meetup plan, which may beat every plan with pickups at home.
+        direct = [trip for trip in optimization["trip_results"] if trip.plan_variant == "direct"]
+        self.assertAlmostEqual(balanced.plan_cost, min(trip.plan_cost for trip in direct), places=4)
+        self.assertAlmostEqual(best.plan_cost, min(trip.plan_cost for trip in optimization["trip_results"]), places=4)
+        shortest = min(trip.total_distance_km for trip in direct)
         fewest = next((t for t in optimization["trip_results"] if t.driver_set_name == "Fewest km"), balanced)
         self.assertAlmostEqual(fewest.total_distance_km, shortest, places=4)
 
