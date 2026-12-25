@@ -1,0 +1,34 @@
+name: Food places
+
+# Refreshes the app's own copy of Italy's food places. Run it by hand, a few times a year;
+# it commits the new file to the branch it runs on.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/build_food_places.py
+      - .github/workflows/food-places.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # On main only by hand: a merge should not download the whole country again.
+    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool
+      - run: curl -fsSL --retry 3 -o /tmp/italy.osm.pbf https://download.geofabrik.de/europe/italy-latest.osm.pbf
+      - run: osmium tags-filter /tmp/italy.osm.pbf nwr/amenity=cafe,restaurant,fast_food nwr/highway=services -o /tmp/food.osm.pbf
+      - run: osmium export /tmp/food.osm.pbf -f geojsonseq -o /tmp/food.geojsonseq
+      - run: python3 scripts/build_food_places.py /tmp/food.geojsonseq
+      - name: Commit the new file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/food_places.csv.gz
+          git diff --cached --quiet || git commit -m "Refresh Italy's food places"
+          git push

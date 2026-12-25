@@ -7,6 +7,7 @@ import logging
 import re
 from collections import OrderedDict
 from math import cos, inf, radians
+from pathlib import Path
 from time import sleep
 from typing import Any
 from urllib.parse import urlencode
@@ -34,6 +35,8 @@ _ANSWER_SECONDS = 6
 _ROUNDS = 2
 _PAUSE_SECONDS = 2
 _FOOD_CACHE_LIMIT = 12
+# The app's own copy for Italy, made by scripts/build_food_places.py from OpenStreetMap (ODbL).
+FOOD_PLACES_FILE = Path(__file__).resolve().parent / "food_places.csv.gz"
 _food_overlay_cache: "OrderedDict[str, list[dict[str, Any]]]" = OrderedDict()
 
 # What the map data must say, in the name, brand, operator or cuisine, for a place to be of this kind.
@@ -96,7 +99,7 @@ def _look_up_food(
     for element in _ask_overpass(_build_query(routes, max_distance_km)):
         tags = element.get("tags") or {}
         at = element.get("center") or element
-        kind = _classify_food(tags)
+        kind = classify_food(tags)
         if at.get("lat") is None or at.get("lon") is None or kind is None:
             continue
         latitude, longitude = float(at["lat"]), float(at["lon"])
@@ -179,7 +182,7 @@ def _ask_overpass(query: str) -> list[dict[str, Any]]:
     raise FoodLookupUnavailable(str(last_error))
 
 
-def _classify_food(tags: dict[str, str]) -> str | None:
+def classify_food(tags: dict[str, str]) -> str | None:
     """Classify an OSM place into one of the supported kinds."""
     if tags.get("highway") == "services":
         return "service_area"

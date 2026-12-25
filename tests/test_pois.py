@@ -50,7 +50,7 @@ class FoodSearchTests(unittest.TestCase):
             ({"highway": "services", "name": "Secchia Ovest"}, "service_area"),
             ({"amenity": "restaurant", "cuisine": "sushi"}, None),
         ):
-            self.assertEqual(pois._classify_food(tags), kind, tags)
+            self.assertEqual(pois.classify_food(tags), kind, tags)
 
     def test_sit_down_pizzerias_near_the_road_are_found(self) -> None:
         found = self._search(
