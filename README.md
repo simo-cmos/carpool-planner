@@ -141,3 +141,5 @@ synthetic locations on purpose.
 ## License
 
 [MIT](LICENSE) © Matteo Brunetti and Simone Gherardi
+
+Food places in Italy (`app/food_places.csv.gz`) are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the [ODbL](https://opendatacommons.org/licenses/odbl/). To refresh them, run the "Food places" workflow on a branch and merge it.
