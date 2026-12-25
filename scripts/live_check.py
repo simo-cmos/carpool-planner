@@ -53,10 +53,10 @@ def check(name: str, passed: bool, detail: object = "") -> None:
         failures.append(name)
 
 
-def wait_for_server() -> None:
+def wait_for_server(base: str = BASE) -> None:
     for _ in range(60):
         try:
-            urlopen(f"{BASE}/", timeout=2)
+            urlopen(f"{base}/", timeout=2)
             return
         except OSError:
             time.sleep(0.5)
@@ -69,6 +69,51 @@ def check_services(page: Page) -> None:
     check("address search", bool(near), found[0]["display_name"] if found else "nothing found")
     place = page.request.get(f"{BASE}/api/reverse-geocode", params={"latitude": 44.4938, "longitude": 11.3430}).json()
     check("address of a map point", "Bologna" in place.get("display_name", ""), place.get("display_name"))
+
+
+def check_trip_abroad(browser) -> None:
+    """Plan a trip around Lyon on a hosted server, where the browser itself asks the food servers."""
+    base = f"http://127.0.0.1:{PORT + 1}"
+    with tempfile.TemporaryDirectory() as data_dir:
+        hosted = {"DMPROJECT_DATA_DIR": data_dir, "DMPROJECT_HOSTED": "1"}
+        server = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT + 1), "--log-level", "warning"],
+            cwd=REPO_ROOT,
+            env=os.environ | hosted,
+        )
+        try:
+            wait_for_server(base)
+            page = browser.new_context(viewport={"width": 1300, "height": 900}).new_page()
+            page.on("console", lambda message: print(f"     browser: {message.text}") if message.type == "error" else None)
+            page.goto(base)
+            found = page.request.get(f"{base}/api/search-address", params={"query": "Place Bellecour, Lyon"}).json()["results"]
+            check("abroad: address search", bool(found) and abs(found[0]["latitude"] - 45.757) < 0.02, found[:1])
+            page.request.post(f"{base}/destination", form={"name": "Lyon", "latitude": "45.7676", "longitude": "4.8363"})
+            for name, latitude, longitude, car in (
+                ("Ann", "45.4397", "4.3872", {"has_car": "true", "total_seats": "5", "fuel_type": "gasoline"}),
+                ("Ben", "45.5262", "4.6180", {}),
+            ):
+                person = {"name": name, "location_name": name, "latitude": latitude, "longitude": longitude}
+                page.request.post(f"{base}/participants", form=person | car)
+            page.request.post(f"{base}/optimization", timeout=120_000)
+            best = page.request.get(f"{base}/api/map-data?optimize=true", timeout=120_000).json()["route_sets"][0]
+            points = [len(route["geometry"]) for route in best["routes"]]
+            check("abroad: routes follow real roads", min(points) > 50, f"{points} points")
+            page.goto(f"{base}/plan?tab=results")
+            page.wait_for_load_state("networkidle")
+            page.select_option("#food-mode", "pizza")
+            page.wait_for_timeout(1000)
+            page.wait_for_function(
+                "!document.getElementById('food-overlay-status').textContent.startsWith('Looking')", timeout=90_000
+            )
+            # Not a failure: the free servers may be busy, and the page then says so.
+            print(f"     abroad: food on the map: {page.locator('#food-overlay-status').inner_text()}", flush=True)
+            page.click('form[action="/food-stop"] button[type=submit]')
+            page.wait_for_timeout(1000)
+            page.wait_for_load_state("load", timeout=90_000)
+            print(f"     abroad: food stop: {page.locator('#food-stop').inner_text()[:60]!r}", flush=True)
+        finally:
+            server.terminate()
 
 
 def reply_as_guests(page: Page, invite: str) -> dict[str, str]:
@@ -188,6 +233,7 @@ def main() -> None:
             check("guest page", guest.locator(".sign-card").is_visible(), f"{driver} drives")
             shoot(guest, "guest-ride.png", clip={"x": 0, "y": 0, "width": 390, "height": 1000}, full_page=True)
             check("no script errors", not script_errors, script_errors or "")
+            check_trip_abroad(browser)
             browser.close()
     finally:
         server.terminate()

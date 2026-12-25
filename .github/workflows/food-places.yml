@@ -1,13 +1,9 @@
 name: Food places
 
-# Refreshes the app's own copy of Italy's food places. Run it by hand, a few times a year;
-# it commits the new file to the branch it runs on.
+# Refreshes the app's own copy of Italy's food places. Run it by hand on a branch, a few times a
+# year: it commits the new file there. The download can take a quarter of an hour.
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - scripts/build_food_places.py
-      - .github/workflows/food-places.yml
 
 permissions:
   contents: write
@@ -15,9 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # On main only by hand: a merge should not download the whole country again.
-    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/main'
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool
@@ -30,7 +24,7 @@ jobs:
           for url in https://download.geofabrik.de/europe/italy-latest.osm.pbf \
                      https://download.openstreetmap.fr/extracts/europe/italy-latest.osm.pbf \
                      https://download.openstreetmap.fr/extracts/europe/italy.osm.pbf; do
-            curl -fsSL --max-time 900 -o /tmp/italy.osm.pbf "$url" && echo "From $url" && exit 0
+            curl -fsSL --max-time 1500 -o /tmp/italy.osm.pbf "$url" && echo "From $url" && exit 0
           done
           exit 1
       - run: osmium tags-filter /tmp/italy.osm.pbf nwr/amenity=cafe,restaurant,fast_food nwr/highway=services -o /tmp/food.osm.pbf

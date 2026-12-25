@@ -21,7 +21,7 @@
             <p>{{ t("One cookie links your browser to your trip and another remembers your language. Neither is used for tracking. If you reply to an invite, your browser also remembers that reply, so the same link can show your ride.") }}</p>
             <h2>{{ t("Other services") }}</h2>
             <p>{{ t("Addresses you search and trip locations are sent, without names, to OpenStreetMap-based services (Nominatim, OSRM and Overpass) to find places and routes.") }}</p>
-            <p>{{ t("Your browser loads map images, fonts and the map software from OpenStreetMap, Google Fonts and unpkg, which see your IP address.") }}</p>
+            <p>{{ t("Your browser loads map images, fonts and the map software from OpenStreetMap, Google Fonts and unpkg, which see your IP address.") }} {{ t("Outside Italy, your browser also asks free Overpass servers for food places along the route.") }}</p>
             <p>{{ t("Render hosts the app and Cloudflare stores the trips until they are deleted.") }}</p>
             {% if hosted.contact_url %}<p><a href="{{ hosted.contact_url }}">{{ t("Contact") }}</a></p>{% endif %}
             <p><a class="button-link" href="/">{{ t("Back to the planner") }}</a></p>

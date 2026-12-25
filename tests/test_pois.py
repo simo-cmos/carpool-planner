@@ -61,6 +61,23 @@ class FoodSearchTests(unittest.TestCase):
         with patch("app.pois.urlopen", side_effect=OSError("504")):
             self.assertEqual([place["name"] for place in find_food_along_routes([NORTH_ROAD], "cafe")], ["Home bar"])
 
+    def test_hosted_site_lets_the_browser_ask_outside_italy(self) -> None:
+        self._use_own_copy("44.0000,11.0100,cafe,Home bar,\n")
+        self.assertIsNone(pois.question_for_browser([NORTH_ROAD]))  # a local install asks for itself
+        with patch.dict("os.environ", {"DMPROJECT_HOSTED": "1"}), patch("app.pois.urlopen") as asked:
+            self.assertIn("around:3000", pois.question_for_browser([NORTH_ROAD]))
+            bad = ["x", {"lat": "north", "lon": 1}, {"lat": 44.9, "lon": 11.0, "tags": "cafe"}, {"lat": 44.9}]
+            pois.remember_browser_answer([NORTH_ROAD], [*bad, _node(44.9, 11.01, amenity="cafe", name="Border bar")])
+            self.assertIsNone(pois.question_for_browser([NORTH_ROAD]))
+            names = [place["name"] for place in find_food_along_routes([NORTH_ROAD], "cafe")]
+            self.assertEqual(names, ["Border bar", "Home bar"])
+            with patch.object(pois.database, "trip_database") as trip:  # another visitor
+                trip.get.return_value = Path("other.db")
+                self.assertIsNotNone(pois.question_for_browser([NORTH_ROAD]))
+            with self.assertRaises(FoodLookupUnavailable):
+                find_food_along_routes([EAST_ROAD], "cafe")
+        asked.assert_not_called()
+
     def _search(self, places, mode: str, routes=None):
         def answer(request, timeout):
             self.queries.append(parse_qs(request.data.decode())["data"][0])

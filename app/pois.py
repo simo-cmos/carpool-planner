@@ -18,7 +18,8 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 
-from app.hosting import user_agent, wait_for_turn
+from app import database
+from app.hosting import is_hosted, user_agent, wait_for_turn
 from core.logging_config import LOG_DEBUG
 
 
@@ -30,7 +31,7 @@ Place = tuple[float, float, str, str, str | None]
 
 
 class FoodLookupUnavailable(RuntimeError):
-    """Raised when every Overpass mirror fails, as opposed to a genuine empty result."""
+    """Raised when no food server answered, as opposed to a genuine empty result."""
 
 
 OVERPASS_URLS = (
@@ -43,7 +44,7 @@ OVERPASS_URLS = (
 _ANSWER_SECONDS = 6
 _ROUNDS = 2
 _PAUSE_SECONDS = 2
-_FOOD_CACHE_LIMIT = 12
+_FOOD_CACHE_LIMIT = 20
 # The app's own copy for Italy, made by scripts/build_food_places.py from OpenStreetMap (ODbL).
 FOOD_PLACES_FILE = Path(__file__).resolve().parent / "food_places.csv.gz"
 _food_overlay_cache: "OrderedDict[str, list[dict[str, Any]]]" = OrderedDict()
@@ -88,26 +89,55 @@ def find_food_along_routes(
     LOG_DEBUG(f"finding food — mode={mode}, max_distance={max_distance_km}km, routes={len(routes)}")
     if not routes or mode not in {*FOOD_KINDS, "all"}:
         return []
-    lines = [_thin(route, _DISTANCE_POINTS) for route in routes]
-    cache_key = json.dumps([round(max_distance_km, 2), lines])
-    found = _food_overlay_cache.get(cache_key)
+    found = _food_overlay_cache.get(_cache_key(routes, max_distance_km))
     if found is None:
-        found = _look_up_food(routes, lines, max_distance_km)
-        _food_overlay_cache[cache_key] = found
-        while len(_food_overlay_cache) > _FOOD_CACHE_LIMIT:
-            _food_overlay_cache.popitem(last=False)
-    _food_overlay_cache.move_to_end(cache_key)
+        found = _look_up_food(routes, max_distance_km)
+        _remember(routes, max_distance_km, found)
     return found if mode == "all" else [place for place in found if place["kind"] == mode]
 
 
+def question_for_browser(routes: list[list[list[float]]], max_distance_km: float = 3.0) -> str | None:
+    """What the visitor's browser has to ask a food server first, or None if nothing.
+
+    The food servers refuse many hosting providers, so the hosted site cannot ask for itself.
+    """
+    routes = [route for route in routes if len(route) >= 2]
+    if not is_hosted() or not routes or _cache_key(routes, max_distance_km) in _food_overlay_cache:
+        return None
+    _known, covered = _own_places_near([_thin(route, _DISTANCE_POINTS) for route in routes])
+    return None if covered else _build_query(routes, max_distance_km)
+
+
+def remember_browser_answer(routes: list[list[list[float]]], elements: Any, max_distance_km: float = 3.0) -> None:
+    """Keep what a visitor's browser found, for the same routes in the same trip only."""
+    routes = [route for route in routes if len(route) >= 2]
+    if routes:
+        _remember(routes, max_distance_km, _look_up_food(routes, max_distance_km, _read_elements(elements)))
+
+
+def _cache_key(routes: list[list[list[float]]], max_distance_km: float) -> str:
+    # With the trip, because a browser's answer must never reach another visitor.
+    trip = str(database.trip_database.get())
+    return json.dumps([trip, round(max_distance_km, 2), [_thin(route, _DISTANCE_POINTS) for route in routes]])
+
+
+def _remember(routes: list[list[list[float]]], max_distance_km: float, found: list[dict[str, Any]]) -> None:
+    _food_overlay_cache[_cache_key(routes, max_distance_km)] = found
+    while len(_food_overlay_cache) > _FOOD_CACHE_LIMIT:
+        _food_overlay_cache.popitem(last=False)
+
+
 def _look_up_food(
-    routes: list[list[list[float]]], lines: list[list[list[float]]], max_distance_km: float
+    routes: list[list[list[float]]], max_distance_km: float, from_browser: list[Place] | None = None
 ) -> list[dict[str, Any]]:
     """Find and measure every known place near the routes."""
+    lines = [_thin(route, _DISTANCE_POINTS) for route in routes]
     known, covered = _own_places_near(lines)
-    if not covered:
+    if from_browser is not None:
+        known = [*known, *from_browser]
+    elif not covered:
         try:
-            known = [*known, *_places_from_overpass(_build_query(routes, max_distance_km))]
+            known = [*known, *_read_elements(_ask_overpass(_build_query(routes, max_distance_km)))]
         except FoodLookupUnavailable:
             if not known:
                 raise
@@ -174,16 +204,19 @@ def _own_places_near(lines: list[list[list[float]]]) -> tuple[list[Place], bool]
     return places, all(any(square in squares for square in around(middle)) for middle in crossed)
 
 
-def _places_from_overpass(query: str) -> list[Place]:
-    """Read the answer of a food server, leaving out what is none of the kinds."""
+def _read_elements(elements: Any) -> list[Place]:
+    """Read the answer of a food server, leaving out what is none of the kinds or makes no sense."""
     places = []
-    for element in _ask_overpass(query):
-        tags = element.get("tags") or {}
-        at = element.get("center") or element
+    for element in elements if isinstance(elements, list) else []:
+        try:
+            tags = {str(key): str(value)[:200] for key, value in (element.get("tags") or {}).items()}
+            at = element.get("center") or element
+            latitude, longitude = float(at["lat"]), float(at["lon"])
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
         kind = classify_food(tags)
-        if at.get("lat") is not None and at.get("lon") is not None and kind is not None:
-            name = tags.get("name") or tags.get("brand") or ""
-            places.append((float(at["lat"]), float(at["lon"]), kind, name, tags.get("opening_hours")))
+        if kind is not None and abs(latitude) <= 90 and abs(longitude) <= 180:
+            places.append((latitude, longitude, kind, tags.get("name") or tags.get("brand") or "", tags.get("opening_hours")))
     return places
 
 
@@ -222,6 +255,8 @@ def _build_query(routes: list[list[list[float]]], max_distance_km: float) -> str
 
 def _ask_overpass(query: str) -> list[dict[str, Any]]:
     """Send one query, trying the next server when one is busy."""
+    if is_hosted():
+        raise FoodLookupUnavailable("the visitor's browser asks instead")
     last_error: Exception | None = None
     for attempt in range(_ROUNDS * len(OVERPASS_URLS)):
         overpass_url = OVERPASS_URLS[attempt % len(OVERPASS_URLS)]

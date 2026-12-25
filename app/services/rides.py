@@ -144,6 +144,15 @@ def _open_during_visit(opening_hours: str | None, start_min: float, end_min: flo
     return "open" if len(days) == 7 else "some_days" if days else "closed"
 
 
+def food_stop_roads() -> list[list[list[float]]]:
+    """The last stretch of every car, where a food stop is searched. Empty without a plan."""
+    optimization = get_cached_optimization_result()
+    if optimization is None or not optimization.get("best_result"):
+        return []
+    last_stops = _last_stops(optimization["best_result"], optimization["participants"])
+    return _roads_near_the_end(last_stops, _location(optimization["destination"]))
+
+
 def choose_food_stop(kind: str, minutes: int) -> dict[str, Any]:
     """Pick the place of this kind that costs all cars together the least extra time.
 
