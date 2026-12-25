@@ -168,7 +168,7 @@ FLASH_MESSAGES = {
     "workspace-imported": "Trip file opened. Your previous trip was saved first.",
 }
 LANGUAGE_COOKIE_NAME = "dmproject_lang"
-STATIC_ASSET_VERSION = "20261224-ux7"
+STATIC_ASSET_VERSION = "20261225-ux8"
 FOOD_STOP_VOTE_OPTIONS = {
     "mcdonalds": "🍟 McDonald's",
     "burger_king": "🍔 Burger King",
@@ -2679,8 +2679,9 @@ async def route_food_endpoint(request: Request):
     try:
         # In a thread: the lookup can take seconds, and other visitors should not wait for it.
         results = await run_in_threadpool(find_food_along_routes, routes, mode, max_distance_km)
-    except FoodLookupUnavailable:
-        return JSONResponse({"error": "unavailable", "results": []})
+    except FoodLookupUnavailable as problem:
+        # The reason of each server, since a host can be refused where a local install is not.
+        return JSONResponse({"error": "unavailable", "reason": str(problem), "results": []})
     return JSONResponse({"results": spread_along_route(results), "found": len(results)})
 
 

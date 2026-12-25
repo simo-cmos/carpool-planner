@@ -138,7 +138,6 @@
     const piadinaIcon = buildIcon("cafe-pin", "🫓");
     const serviceAreaIcon = buildIcon("cafe-pin", "⛽");
 
-    function meetupSpotForm() { return document.querySelector('form[action="/meetup-spots"]'); }
     function participantFuelSelect() { return document.querySelector('form[action="/participants"] select[name="fuel_type"]'); }
     function participantConsumptionInput() { return document.querySelector('form[action="/participants"] input[name="consumption_l_per_100km"]'); }
     function participantVehicleSelect() { return document.querySelector('form[action="/participants"] select[name="vehicle_type"]'); }
@@ -172,14 +171,35 @@
         }, 1600);
     }
 
-    function focusMeetupSpotForm() {
-        if (!meetupSpotAddressInput) return;
-        const meetupForm = meetupSpotForm();
-        if (meetupForm) {
-            meetupForm.scrollIntoView({ behavior: "smooth", block: "center" });
-            highlightPrefillTarget(meetupForm);
-        }
-        meetupSpotAddressInput.focus({ preventScroll: true });
+    const prefillPanels = { participant: "people", destination: "places", meetup: "places" };
+
+    function openPrefillPanel(target) {
+        activateWorkspaceTab(prefillPanels[target]);
+        mapTarget.value = target;  // opening Places picks the destination, also for a meetup spot
+    }
+
+    // Bring the form that a point on the map just filled into view, ready to type the rest.
+    function openPrefilledForm(target) {
+        openPrefillPanel(target);
+        const [address, name] = {
+            participant: [participantAddressInput, participantNameInput],
+            destination: [destinationAddressInput, destinationNameInput],
+            meetup: [meetupSpotAddressInput, meetupSpotNameInput],
+        }[target];
+        const form = address?.closest("form");
+        if (!form) return;
+        for (let box = form.closest("details"); box; box = box.parentElement.closest("details")) box.open = true;
+        form.scrollIntoView({ behavior: "smooth", block: "start" });
+        highlightPrefillTarget(form);
+        // Not on touch, where it would open the keyboard.
+        if (window.matchMedia("(pointer: fine)").matches) name?.focus({ preventScroll: true });
+    }
+
+    // Name a point after its address, but never replace a name someone typed.
+    function suggestName(input, suggestion) {
+        if (!input || !suggestion || (input.value.trim() && input.value !== input.dataset.suggested)) return;
+        input.value = suggestion;
+        input.dataset.suggested = suggestion;
     }
 
     function getSelectedRouteSet(payload) {
@@ -220,11 +240,8 @@
             meetupSpotLongitudeInput.value = longitude;
             if (displayName && meetupSpotAddressInput) {
                 meetupSpotAddressInput.value = displayName;
-                if (meetupSpotNameInput && !meetupSpotNameInput.value.trim()) {
-                    meetupSpotNameInput.value = labelText || displayName.split(",")[0];
-                }
+                suggestName(meetupSpotNameInput, labelText);
             }
-            focusMeetupSpotForm();
             savePendingSelection(target, latitude, longitude, displayName || "");
             return;
         }
@@ -234,9 +251,7 @@
             destinationLongitudeInput.value = longitude;
             if (displayName && destinationAddressInput) {
                 destinationAddressInput.value = displayName;
-                if (destinationNameInput && !destinationNameInput.value.trim()) {
-                    destinationNameInput.value = labelText || displayName.split(",")[0];
-                }
+                suggestName(destinationNameInput, labelText);
             }
             savePendingSelection(target, latitude, longitude, displayName || "");
             return;
@@ -246,25 +261,27 @@
         participantLongitudeInput.value = longitude;
         if (displayName && participantAddressInput) {
             participantAddressInput.value = displayName;
-            if (participantLocationNameInput && !participantLocationNameInput.value.trim()) {
-                participantLocationNameInput.value = labelText || displayName.split(",")[0];
-            }
+            suggestName(participantLocationNameInput, labelText);
         }
         savePendingSelection(target, latitude, longitude, displayName || "");
     }
 
     async function enrichPointFromCoordinates(target, latitude, longitude) {
-        applyPointToForm(target, latitude, longitude, `${latitude}, ${longitude}`, `${latitude}, ${longitude}`);
+        const coordinates = `${latitude}, ${longitude}`;
+        let label = coordinates;
+        applyPointToForm(target, latitude, longitude, coordinates);
         try {
             const response = await fetch(`/api/reverse-geocode?latitude=${latitude}&longitude=${longitude}`);
             const payload = await response.json();
             if (!payload.error) {
-                applyPointToForm(target, latitude, longitude, payload.display_name, payload.label);
+                label = payload.label || payload.display_name.split(",")[0];
+                applyPointToForm(target, latitude, longitude, payload.display_name, label);
                 if (hasMap && activeSelectionMarker) {
                     activeSelectionMarker.bindPopup(`<strong>${tr("Selected point")}</strong><br>${escapeHtml(payload.display_name)}`).openPopup();
                 }
             }
         } catch (_error) {}
+        if (label === coordinates) applyPointToForm(target, latitude, longitude, coordinates, label);
     }
 
     function placeActiveSelectionMarker(target, latitude, longitude, displayName) {
@@ -616,10 +633,12 @@
             const latitude = event.latlng.lat.toFixed(6);
             const longitude = event.latlng.lng.toFixed(6);
             placeActiveSelectionMarker(mapTarget.value, Number(latitude), Number(longitude), "");
+            openPrefilledForm(mapTarget.value);
             await enrichPointFromCoordinates(mapTarget.value, latitude, longitude);
         });
     }
 
+    if (mapTarget) mapTarget.addEventListener("change", () => openPrefillPanel(mapTarget.value));
     if (hasMap && refreshButton) refreshButton.addEventListener("click", () => loadMap(true));
     if (hasMap && fitMode) fitMode.addEventListener("change", () => fitToPayload(fitMode.value, lastPayload));
     if (hasMap && routeSetSelect) {
@@ -664,6 +683,7 @@
                 if (hasMap) map.setView([latitude, longitude], 14);
                 applyPointToForm(target(), latitude.toFixed(6), longitude.toFixed(6), result.display_name, result.label);
                 placeActiveSelectionMarker(target(), latitude, longitude, result.display_name);
+                if (input === searchInput) openPrefilledForm(target());
             });
         } catch (_error) {
             renderSearchNote(container, tr("Address search is temporarily unavailable."));

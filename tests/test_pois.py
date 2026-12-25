@@ -6,6 +6,7 @@ import io
 import json
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.parse import parse_qs
 
 from app import pois
@@ -73,7 +74,8 @@ class FoodSearchTests(unittest.TestCase):
     def test_query_covers_every_car_and_stays_short(self) -> None:
         long_road = [[44.0 + step / 10_000, 11.0] for step in range(5000)]
         self._search([], "pizza", [long_road, EAST_ROAD])
-        [query] = self.queries
+        query, *repeats = self.queries  # no place found, so the next server is asked the same
+        self.assertEqual(set(repeats), {query})
         self.assertEqual(query.count("around:3000"), 6)
         self.assertLess(len(query), 8000)
         for wanted in ("pizz", "kebab", '"highway"="services"'):
@@ -89,14 +91,30 @@ class FoodSearchTests(unittest.TestCase):
     def test_busy_servers_are_asked_again(self) -> None:
         good = json.dumps({"elements": [_node(44.5, 11.0, amenity="cafe", name="Bar Test")]}).encode()
         half = json.dumps({"elements": [], "remark": "runtime error: Query timed out"}).encode()
-        for refusals in ([OSError("504"), io.BytesIO(half)], [OSError("504")] * 5):
+        for refusals in ([OSError("504"), io.BytesIO(half)], [OSError("504")] * 3):
             pois._food_overlay_cache.clear()
             with patch("app.pois.urlopen", side_effect=[*refusals, io.BytesIO(good)]):
                 self.assertEqual(len(find_food_along_routes([NORTH_ROAD], "cafe")), 1)
         pois._food_overlay_cache.clear()
         with patch("app.pois.urlopen", side_effect=OSError("504")) as asked, self.assertRaises(FoodLookupUnavailable):
             find_food_along_routes([NORTH_ROAD], "cafe")
-        self.assertEqual(asked.call_count, 6)
+        self.assertEqual(asked.call_count, 4)
+
+    def test_a_server_that_refuses_is_not_asked_again(self) -> None:
+        refused = HTTPError("https://food.example", 429, "Too Many Requests", None, None)
+        with patch("app.pois.urlopen", side_effect=refused) as asked, self.assertRaises(FoodLookupUnavailable) as failed:
+            find_food_along_routes([NORTH_ROAD], "cafe")
+        self.assertEqual(asked.call_count, len(pois.OVERPASS_URLS))
+        self.assertIn("429", str(failed.exception))
+
+    def test_nothing_found_is_checked_with_the_next_server(self) -> None:
+        good = json.dumps({"elements": [_node(44.5, 11.0, amenity="cafe", name="Bar Test")]}).encode()
+        with patch("app.pois.urlopen", side_effect=[io.BytesIO(b'{"elements": []}'), io.BytesIO(good)]):
+            self.assertEqual(len(find_food_along_routes([NORTH_ROAD], "cafe")), 1)
+        pois._food_overlay_cache.clear()
+        with patch("app.pois.urlopen", side_effect=lambda *_, **__: io.BytesIO(b'{"elements": []}')) as asked:
+            self.assertEqual(find_food_along_routes([NORTH_ROAD], "cafe"), [])
+        self.assertEqual(asked.call_count, 2)
 
     def test_map_keeps_places_along_the_whole_route(self) -> None:
         city = [_node(44.1 + n / 10_000, 11.0, amenity="cafe", name=f"City {n}") for n in range(50)]
