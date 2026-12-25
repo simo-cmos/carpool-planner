@@ -2679,9 +2679,8 @@ async def route_food_endpoint(request: Request):
     try:
         # In a thread: the lookup can take seconds, and other visitors should not wait for it.
         results = await run_in_threadpool(find_food_along_routes, routes, mode, max_distance_km)
-    except FoodLookupUnavailable as problem:
-        # The reason of each server, since a host can be refused where a local install is not.
-        return JSONResponse({"error": "unavailable", "reason": str(problem), "results": []})
+    except FoodLookupUnavailable:
+        return JSONResponse({"error": "unavailable", "results": []})
     return JSONResponse({"results": spread_along_route(results), "found": len(results)})
 
 

@@ -9,8 +9,7 @@ from collections import OrderedDict
 from math import cos, inf, radians
 from time import sleep
 from typing import Any
-from urllib.error import HTTPError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from app.hosting import user_agent, wait_for_turn
@@ -21,21 +20,19 @@ logger = logging.getLogger(__name__)
 
 
 class FoodLookupUnavailable(RuntimeError):
-    """Raised when no Overpass server answers, as opposed to a genuine empty result."""
+    """Raised when every Overpass mirror fails, as opposed to a genuine empty result."""
 
 
-# Free servers that allow apps like this one; overpass-api.de does not and refuses many hosting
-# providers. The first covers Europe only and answers "nothing" elsewhere, so then the next is asked.
-# Terms: https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances
 OVERPASS_URLS = (
-    "https://ovp.dresel.systems/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
 )
-_ANSWER_SECONDS = 12
+# These free servers answer in two or three seconds. When busy they refuse at once or hang, and
+# often take the same question moments later. So: little time for each, and a second round.
+_ANSWER_SECONDS = 6
 _ROUNDS = 2
 _PAUSE_SECONDS = 2
-# These answers mean "not you" or "not now": asking again at once can get the address banned.
-_REFUSALS = {403, 406, 429}
 _FOOD_CACHE_LIMIT = 12
 _food_overlay_cache: "OrderedDict[str, list[dict[str, Any]]]" = OrderedDict()
 
@@ -159,35 +156,27 @@ def _build_query(routes: list[list[list[float]]], max_distance_km: float) -> str
 
 
 def _ask_overpass(query: str) -> list[dict[str, Any]]:
-    """Send one query, trying the next server when one is busy or knows no places there."""
-    data = urlencode({"data": query}).encode("utf-8")
-    waiting = list(OVERPASS_URLS)
-    problems: dict[str, str] = {}
-    for attempt in range(_ROUNDS):
-        if attempt and waiting:
+    """Send one query, trying the next server when one is busy."""
+    last_error: Exception | None = None
+    for attempt in range(_ROUNDS * len(OVERPASS_URLS)):
+        overpass_url = OVERPASS_URLS[attempt % len(OVERPASS_URLS)]
+        if attempt and attempt % len(OVERPASS_URLS) == 0:
             sleep(_PAUSE_SECONDS)
-        for overpass_url in list(waiting):
-            try:
-                wait_for_turn("overpass")
-                request = Request(overpass_url, data=data, headers={"User-Agent": user_agent()})
-                with urlopen(request, timeout=_ANSWER_SECONDS) as response:
-                    payload = json.loads(response.read().decode("utf-8"))
-                # A server that runs out of time still answers 200, with a remark and half the places.
-                if "error" in str(payload.get("remark", "")):
-                    raise RuntimeError(payload["remark"])
-                if payload.get("elements"):
-                    return payload["elements"]
-                waiting.remove(overpass_url)
-            except Exception as exc:
-                problems[urlsplit(overpass_url).netloc] = str(exc)
-                logger.warning("Food lookup failed via %s: %s", overpass_url, exc)
-                if isinstance(exc, HTTPError) and exc.code in _REFUSALS:
-                    waiting.remove(overpass_url)
-                continue
-            problems.pop(urlsplit(overpass_url).netloc, None)
-    if problems:
-        raise FoodLookupUnavailable("; ".join(f"{server}: {problem}" for server, problem in problems.items()))
-    return []
+        request = Request(
+            overpass_url, data=urlencode({"data": query}).encode("utf-8"), headers={"User-Agent": user_agent()}
+        )
+        try:
+            wait_for_turn("overpass")
+            with urlopen(request, timeout=_ANSWER_SECONDS) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            # A server that runs out of time still answers 200, with a remark and half the places.
+            if "error" in str(payload.get("remark", "")):
+                raise RuntimeError(payload["remark"])
+            return payload.get("elements", [])
+        except Exception as exc:
+            last_error = exc
+            logger.warning("Food lookup failed via %s: %s", overpass_url, exc)
+    raise FoodLookupUnavailable(str(last_error))
 
 
 def _classify_food(tags: dict[str, str]) -> str | None:

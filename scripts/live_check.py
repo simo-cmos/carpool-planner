@@ -19,16 +19,11 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from unittest.mock import patch
 from urllib.request import urlopen
 
 from playwright.sync_api import Page, sync_playwright
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO_ROOT))
-
-from app import pois  # noqa: E402
-
 PORT = 8179
 BASE = f"http://127.0.0.1:{PORT}"
 # name, landmark, latitude, longitude, seats, fuel, food vote
@@ -76,20 +71,6 @@ def check_services(page: Page) -> None:
     check("address of a map point", "Bologna" in place.get("display_name", ""), place.get("display_name"))
 
 
-def check_food_servers() -> None:
-    """Ask each food server by itself, since the app hides one that fails behind the next."""
-    query = pois._build_query([[[44.6462, 10.9252], [44.5966, 11.0527], [44.5055, 11.3247]]], 3.0)
-    for url in pois.OVERPASS_URLS:
-        started = time.monotonic()
-        try:
-            with patch.object(pois, "OVERPASS_URLS", (url,)), patch.object(pois, "_ROUNDS", 1), \
-                    patch.object(pois, "_ANSWER_SECONDS", 40):  # patient, to tell slow from refused
-                answer = f"{len(pois._ask_overpass(query))} places"
-        except pois.FoodLookupUnavailable as problem:
-            answer = str(problem)
-        print(f"     {url}: {answer} in {time.monotonic() - started:.1f} s", flush=True)
-
-
 def reply_as_guests(page: Page, invite: str) -> dict[str, str]:
     """Send every reply and return each guest's own page."""
     pages = {}
@@ -112,11 +93,7 @@ def reply_as_guests(page: Page, invite: str) -> dict[str, str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--screenshots", type=Path, help="folder to write the README screenshots to")
-    parser.add_argument("--food-servers", action="store_true", help="only ask each food server once, by itself")
-    options = parser.parse_args()
-    if options.food_servers:
-        return check_food_servers()
-    shots: Path | None = options.screenshots
+    shots: Path | None = parser.parse_args().screenshots
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
 
@@ -175,7 +152,7 @@ def main() -> None:
                     ).json()
                     if "error" not in answer:
                         break
-                    print(f"     food servers busy: {answer.get('reason')}", flush=True)
+                    print(f"     food servers busy, attempt {attempt + 1}", flush=True)
                     time.sleep(20)
                 found = answer.get("found", 0)
                 check(f"food on the map: {mode}", found >= least, f"{found} found in {time.monotonic() - started:.1f} s")
