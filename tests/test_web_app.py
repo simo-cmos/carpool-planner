@@ -1563,6 +1563,13 @@ class WebAppTests(unittest.TestCase):
         self.assertLess(html.index('name="map_latitude"'), html.index('name="num_ants"'))
         self.assertIn('href="/welcome"', html)
 
+    def test_settings_mark_what_each_method_uses(self) -> None:
+        html = self.client.get("/settings").text
+        self.assertEqual(html.count("data-solver-setting"), 5)
+        self.assertIn('data-solver="ant_colony" data-uses="num_ants num_iterations alpha beta rho"', html)
+        self.assertIn('data-solver="annealing" data-uses="num_iterations"', html)
+        self.assertIn('data-solver="optimal" data-uses=""', html)
+
     def test_optimization_infers_missing_pickup_timeline(self) -> None:
         from app.services import clear_all_data, load_sample_dataset
 
