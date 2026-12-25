@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -19,3 +22,25 @@ jobs:
           cache: pip
       - run: pip install -r requirements-dev.txt
       - run: python -m unittest discover -s tests -v
+
+  deploy:
+    # Puts a tested commit on main live. Setup: docs/HOSTING.md
+    needs: tests
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Start the deploy on Render
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK_URL is not set, so nothing was deployed."
+            exit 0
+          fi
+          # A slower run of an older commit must not replace a newer one.
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "main has moved on; the newest commit deploys itself."
+            exit 0
+          fi
+          curl -sS --fail --retry 3 -o /dev/null -X POST "${DEPLOY_HOOK}&ref=${GITHUB_SHA}"
