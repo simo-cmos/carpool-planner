@@ -39,33 +39,39 @@ DEFAULT_APP_SETTINGS = {
 
 
 # Copy for the Settings drop-down and its hint cards. Ratings are 1-3 (meter elements).
+# "uses" names the settings a method reads; the page fades the others.
 SOLVER_CATALOG = {
     "optimal": {
         "name": "Best plan",
+        "uses": (),
         "speed": 3, "quality": 3, "consistency": 3,
         "pro": "Chooses the drivers and the routes together and finds the best plan for groups up to about 24 people.",
         "con": "For bigger groups it returns a very good plan quickly, without proof that it is the best.",
     },
     "local_search": {
         "name": "Local search",
+        "uses": (),
         "speed": 2, "quality": 2, "consistency": 3,
         "pro": "Fast and repeatable: the same people always get the same plan, usually the shortest one.",
         "con": "Can settle on a slightly longer plan when many rules pull against each other.",
     },
     "annealing": {
         "name": "Simulated annealing",
+        "uses": ("num_iterations",),
         "speed": 2, "quality": 3, "consistency": 1,
         "pro": "Explores widely, so unusual fairness or time-window trade-offs get a fair look.",
         "con": "Results vary from run to run and it takes a few seconds on big groups.",
     },
     "ant_colony": {
         "name": "Ant colony",
+        "uses": ("num_ants", "num_iterations", "alpha", "beta", "rho"),
         "speed": 1, "quality": 2, "consistency": 1,
         "pro": "The original research method (Huang et al. 2019); the ants, iterations and alpha/beta/rho knobs apply here.",
         "con": "Slowest for the quality it reaches, random, and it needs tuning to beat local search.",
     },
     "exhaustive": {
         "name": "Exhaustive",
+        "uses": (),
         "speed": 1, "quality": 3, "consistency": 3,
         "pro": "Checks every possible split, so the km are provably the shortest.",
         "con": "Only up to about 8 passengers; bigger groups silently use local search instead.",

@@ -1044,15 +1044,16 @@
                                     {% endfor %}
                                 </select>
                             </label>
-                            <label><span>{{ t("Ants") }}</span><input name="num_ants" type="number" value="{{ settings.optimization.num_ants }}"></label>
-                            <label><span>{{ t("Iterations") }}</span><input name="num_iterations" type="number" value="{{ settings.optimization.num_iterations }}"></label>
-                            <label><span>Alpha</span><input name="alpha" type="number" step="any" value="{{ settings.optimization.alpha }}"></label>
-                            <label><span>Beta</span><input name="beta" type="number" step="any" value="{{ settings.optimization.beta }}"></label>
-                            <label><span>Rho</span><input name="rho" type="number" step="any" value="{{ settings.optimization.rho }}"></label>
+                            <label data-solver-setting><span>{{ t("Ants") }}</span><input name="num_ants" type="number" value="{{ settings.optimization.num_ants }}"></label>
+                            <label data-solver-setting><span>{{ t("Iterations") }}</span><input name="num_iterations" type="number" value="{{ settings.optimization.num_iterations }}"></label>
+                            <label data-solver-setting><span>Alpha</span><input name="alpha" type="number" step="any" value="{{ settings.optimization.alpha }}"></label>
+                            <label data-solver-setting><span>Beta</span><input name="beta" type="number" step="any" value="{{ settings.optimization.beta }}"></label>
+                            <label data-solver-setting><span>Rho</span><input name="rho" type="number" step="any" value="{{ settings.optimization.rho }}"></label>
+                            <p class="muted solver-no-settings" id="solver-no-settings" aria-live="polite" hidden>{{ t("This method needs no settings.") }}</p>
                             <div class="solver-hints" id="solver-hints">
                                 {% for key, meta in solver_catalog.items() %}
-                                <article class="solver-hint{% if settings.optimization.algorithm == key %} active{% endif %}" data-solver="{{ key }}">
-                                    <strong>{{ meta.name }}</strong>
+                                <article class="solver-hint{% if settings.optimization.algorithm == key %} active{% endif %}" data-solver="{{ key }}" data-uses="{{ meta.uses|join(' ') }}">
+                                    <button type="button" class="solver-pick" aria-pressed="{{ 'true' if settings.optimization.algorithm == key else 'false' }}">{{ meta.name }}</button>
                                     <dl class="solver-bars">
                                         <dt>{{ t("Speed") }}</dt><dd><meter min="0" max="3" value="{{ meta.speed }}"></meter></dd>
                                         <dt>{{ t("Plan quality") }}</dt><dd><meter min="0" max="3" value="{{ meta.quality }}"></meter></dd>

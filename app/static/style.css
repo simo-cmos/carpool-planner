@@ -2183,6 +2183,13 @@ body.show-help :is(h2, h3, summary, p, strong)[title]::after {
     border-radius: var(--radius);
     background: var(--paper);
     opacity: 0.72;
+    cursor: pointer;
+    transition: opacity 0.15s;
+}
+
+.solver-hint:hover,
+.solver-hint:focus-within {
+    opacity: 1;
 }
 
 .solver-hint.active {
@@ -2191,10 +2198,26 @@ body.show-help :is(h2, h3, summary, p, strong)[title]::after {
     opacity: 1;
 }
 
-.solver-hint strong {
+.solver-hint .solver-pick,
+.solver-hint .solver-pick:hover {
     display: block;
+    width: 100%;
+    min-height: 0;
     margin-bottom: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    font-weight: 700;
+    text-align: left;
 }
+
+[data-solver-setting] { transition: opacity 0.15s; }
+[data-solver-setting].not-in-use { opacity: 0.45; }
+[data-solver-setting].not-in-use:focus-within { opacity: 1; }
+[data-solver-setting].in-use input { border-color: var(--sign-green); box-shadow: inset 0 0 0 1px var(--sign-green); }
+.solver-no-settings { grid-column: 1 / -1; margin: 0; }
 
 .solver-bars {
     display: grid;

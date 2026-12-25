@@ -1144,10 +1144,28 @@
 
     const solverSelect = document.getElementById("solver-select");
     if (solverSelect) {
-        solverSelect.addEventListener("change", () => {
-            document.querySelectorAll("#solver-hints .solver-hint").forEach((card) => {
-                card.classList.toggle("active", card.dataset.solver === solverSelect.value);
+        const cards = Array.from(document.querySelectorAll("#solver-hints .solver-hint"));
+        const showSolver = () => {
+            let used = [];
+            cards.forEach((card) => {
+                const active = card.dataset.solver === solverSelect.value;
+                card.classList.toggle("active", active);
+                card.querySelector(".solver-pick").setAttribute("aria-pressed", String(active));
+                if (active) used = card.dataset.uses.split(" ").filter(Boolean);
             });
-        });
+            // Faded, not disabled: a disabled field is not sent, and its value would be lost on save.
+            document.querySelectorAll("[data-solver-setting]").forEach((label) => {
+                const relevant = used.includes(label.querySelector("input").name);
+                label.classList.toggle("in-use", relevant);
+                label.classList.toggle("not-in-use", !relevant);
+            });
+            document.getElementById("solver-no-settings").hidden = used.length > 0;
+        };
+        solverSelect.addEventListener("change", showSolver);
+        cards.forEach((card) => card.addEventListener("click", () => {
+            solverSelect.value = card.dataset.solver;
+            showSolver();
+        }));
+        showSolver();
     }
 })();
