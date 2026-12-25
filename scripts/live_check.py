@@ -82,7 +82,8 @@ def check_food_servers() -> None:
     for url in pois.OVERPASS_URLS:
         started = time.monotonic()
         try:
-            with patch.object(pois, "OVERPASS_URLS", (url,)):
+            with patch.object(pois, "OVERPASS_URLS", (url,)), patch.object(pois, "_ROUNDS", 1), \
+                    patch.object(pois, "_ANSWER_SECONDS", 40):  # patient, to tell slow from refused
                 answer = f"{len(pois._ask_overpass(query))} places"
         except pois.FoodLookupUnavailable as problem:
             answer = str(problem)
@@ -111,7 +112,11 @@ def reply_as_guests(page: Page, invite: str) -> dict[str, str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--screenshots", type=Path, help="folder to write the README screenshots to")
-    shots: Path | None = parser.parse_args().screenshots
+    parser.add_argument("--food-servers", action="store_true", help="only ask each food server once, by itself")
+    options = parser.parse_args()
+    if options.food_servers:
+        return check_food_servers()
+    shots: Path | None = options.screenshots
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
 
@@ -134,7 +139,6 @@ def main() -> None:
             script_errors: list[str] = []
             page.on("pageerror", lambda error: script_errors.append(str(error)))
             check_services(page)
-            check_food_servers()
 
             page.request.post(f"{BASE}/destination", form=DESTINATION)
             page.request.post(f"{BASE}/invites", form={"trip_name": "Friday at DumBO"})
