@@ -46,4 +46,12 @@ many routes takes several seconds.
 4. In the Render service, open **Settings > Custom Domains** and add the subdomain. Render
    shows the DNS record to create. In Cloudflare, create it as "DNS only".
 
-Deploys are manual: `autoDeploy` is off in `render.yaml`.
+## Deploys
+
+A commit on `main` goes live by itself once its tests pass: the `deploy` job in
+`.github/workflows/ci.yml` calls Render's deploy hook. For this, copy the address under
+**Settings > Deploy Hook** in the Render service and save it in the GitHub repository as an
+Actions secret named `RENDER_DEPLOY_HOOK_URL`. Without the secret, the job deploys nothing.
+
+`autoDeploy` stays off in `render.yaml`, because Render's own switch would need its GitHub
+app on the repository.
