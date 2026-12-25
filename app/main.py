@@ -181,7 +181,7 @@ FLASH_MESSAGES = {
     "workspace-imported": "Trip file opened. Your previous trip was saved first.",
 }
 LANGUAGE_COOKIE_NAME = "dmproject_lang"
-STATIC_ASSET_VERSION = "20261225-example1"
+STATIC_ASSET_VERSION = "20261225-knobs12"
 FOOD_STOP_VOTE_OPTIONS = {
     "mcdonalds": "🍟 McDonald's",
     "burger_king": "🍔 Burger King",
@@ -1844,6 +1844,11 @@ async def update_settings(
     max_meetup_self_transfer_km: float = Form(3.0),
     notifications_enabled: str | None = Form(None),
     algorithm: str = Form(DEFAULT_SOLVER),
+    car_km: float | None = Form(None),
+    comfort_km_per_minute: float | None = Form(None),
+    search_seconds: float | None = Form(None),
+    local_search_restarts: int | None = Form(None),
+    local_search_max_kick: int | None = Form(None),
 ):
     """Persist application defaults."""
     LOG_INFO(f"saving settings - solver={algorithm}, ants={num_ants}, iter={num_iterations}, alpha={alpha}, beta={beta}, rho={rho}")
@@ -1879,6 +1884,11 @@ async def update_settings(
             else str(notifications_enabled).strip().lower() in {"1", "true", "on", "yes"}
         ),
         algorithm=algorithm,
+        car_km=car_km,
+        comfort_km_per_minute=comfort_km_per_minute,
+        search_seconds=search_seconds,
+        local_search_restarts=local_search_restarts,
+        local_search_max_kick=local_search_max_kick,
     )
     return _redirect_to_page(request, page="settings", scroll="advanced-settings-panel")
 

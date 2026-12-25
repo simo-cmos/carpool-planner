@@ -29,6 +29,8 @@ from core.models import (
 from core.plan_finder import PlanFinder
 from core.utils import excess_ride_minutes, haversine_distance
 from core.config import (
+    LOCAL_SEARCH_MAX_KICK,
+    LOCAL_SEARCH_RESTARTS,
     APCA_NUM_ANTS, APCA_NUM_ITERATIONS,
     APCA_ALPHA, APCA_BETA, APCA_RHO,
     APCA_Q, APCA_TAU0, APCA_SIGMA,
@@ -40,11 +42,10 @@ from core.config import (
 )
 from app.time_utils import format_minutes_as_time
 
-# Iterated-local-search restarts per plan preference (detour-aware evaluation is ~20x dearer),
-# kick size, and the largest cars**passengers the exhaustive solver enumerates before falling
-# back to local search (about 8 passengers).
-LOCAL_SEARCH_RESTARTS = {"efficiency": 60, "detour_aware": 12}
-LOCAL_SEARCH_KICKS = (2, 5)  # ride groups moved per kick, drawn uniformly
+# Detour-aware evaluation is ~20x dearer, so there local search gets a fifth of the restarts.
+DETOUR_AWARE_RESTART_SHARE = 5
+# The largest cars**passengers the exhaustive solver enumerates before falling back to local
+# search (about 8 passengers).
 EXHAUSTIVE_MAX_COMBINATIONS = 20_000
 
 
@@ -85,6 +86,8 @@ class APCAAlgorithm:
         plan_preference: str = "efficiency",
         solver: str = DEFAULT_SOLVER,
         comfort_km_per_minute: float = 0.0,
+        local_search_restarts: int = LOCAL_SEARCH_RESTARTS,
+        local_search_max_kick: int = LOCAL_SEARCH_MAX_KICK,
     ):
         self.participants = participants
         self.solver = solver if solver in SOLVER_CHOICES else DEFAULT_SOLVER
@@ -123,6 +126,8 @@ class APCAAlgorithm:
         )
         # km charged per minute anybody rides beyond a fair allowance; 0 optimises km alone.
         self.comfort_km_per_minute = max(comfort_km_per_minute, 0.0)
+        self.local_search_restarts = local_search_restarts
+        self.local_search_max_kick = local_search_max_kick
         self._excess_ride_cache: Dict[Tuple[int, Tuple[int, ...]], float] = {}
         self._route_time_cache: Dict[Tuple[int, Tuple[int, ...]], dict] = {}
         self._order_cache: Dict[Tuple[int, Tuple[int, ...]], List[int]] = {}
@@ -1149,7 +1154,7 @@ class APCAAlgorithm:
     def _kick(self, assignment, groups, rng):
         """Perturbation: a few random relocate/swap moves (greedy ruin-and-recreate just rebuilt the same plan)."""
         trial = assignment
-        for _move in range(rng.randint(*LOCAL_SEARCH_KICKS)):
+        for _move in range(rng.randint(min(2, self.local_search_max_kick), self.local_search_max_kick)):
             trial = self._random_neighbour(trial, groups, rng) or trial
         return trial
 
@@ -1173,7 +1178,8 @@ class APCAAlgorithm:
         best, best_key, best_fitness = self._descend(assignment, unassigned)
         rng = random.Random(0)  # fixed seed: the same people give the same plan on every click
         groups = self._ride_groups()
-        for _restart in range(LOCAL_SEARCH_RESTARTS[self.plan_preference]):
+        share = DETOUR_AWARE_RESTART_SHARE if self.plan_preference == "detour_aware" else 1
+        for _restart in range(self.local_search_restarts // share):
             trial, trial_key, trial_fitness = self._descend(self._kick(best, groups, rng), unassigned)
             if trial_key > best_key:
                 best, best_key, best_fitness = trial, trial_key, trial_fitness

@@ -13,17 +13,19 @@ from core.logging_config import LOG_INFO, LOG_DEBUG
 from core.apca import APCAAlgorithm
 from core.driver_selection import DriverSelector
 from core.models import Car, Location, Participant, RouteAssignment
-from core.carpool_problem import FEWEST_KM_WEIGHTS, CarpoolProblem, MeetupOption
+from core.carpool_problem import FEWEST_KM_WEIGHTS, CarpoolProblem, MeetupOption, Weights
 from core.plan_finder import PlanFinder
 from core.plan_search import BALANCED, FEWEST_KM, make_driver_set, plan_cost, search_driver_sets
 from core.utils import excess_ride_minutes, haversine_distance
 from core.config import (
     CO2_KG_PER_KM,
+    CAR_KM,
     COMFORT_KM_PER_MINUTE,
     DEFAULT_SOLVER,
     ESTIMATED_AVERAGE_SPEED_KMH,
     FUEL_TYPE_DEFAULT_CONSUMPTION,
     PICKUP_ORDER_KM,
+    SEARCH_SECONDS,
     PICKUP_STOP_MINUTES,
     RETURN_PLAN_DISTANCE_WEIGHT,
 )
@@ -147,8 +149,23 @@ def _broken_pickup_order_rules(trip_result, rules: list[tuple[int, int]]) -> int
     return broken
 
 
+def _scale(defaults: dict[str, Any]) -> dict[str, float]:
+    """What the user's settings charge for uncomfortable minutes and for every car, in km."""
+    return {
+        "comfort_km_per_minute": float(defaults.get("comfort_km_per_minute", COMFORT_KM_PER_MINUTE)),
+        "car_km": float(defaults.get("car_km", CAR_KM)),
+    }
+
+
+def _local_search_options(defaults: dict[str, Any]) -> dict[str, int]:
+    """The user's local search settings. The other methods use it inside with its standard ones."""
+    if defaults.get("algorithm", DEFAULT_SOLVER) != "local_search":
+        return {}
+    return {key: defaults[key] for key in ("local_search_restarts", "local_search_max_kick") if key in defaults}
+
+
 def _update_plan_cost(
-    trip_result, participants, destination, roads: RoadMatrix, ride_together_rules, pickup_order_rules
+    trip_result, participants, destination, roads: RoadMatrix, ride_together_rules, pickup_order_rules, defaults
 ) -> None:
     """Score the finished plan on the scale shared by every driver set and solver mode."""
     excess = 0.0
@@ -167,6 +184,7 @@ def _update_plan_cost(
         excess,
         len(trip_result.assignments),
         trip_result.total_time_window_violation_min + trip_result.return_total_time_window_violation_min,
+        **_scale(defaults),
     )
     trip_result.plan_cost += PICKUP_ORDER_KM * _broken_pickup_order_rules(trip_result, pickup_order_rules)
 
@@ -790,7 +808,10 @@ def _optimize_single_driver_set(
         road_duration_matrix_min=duration_matrix,
         plan_preference=driver_set_preference,
         solver=defaults.get("algorithm", DEFAULT_SOLVER),
-        comfort_km_per_minute=0.0 if driver_set.name == FEWEST_KM else COMFORT_KM_PER_MINUTE,
+        comfort_km_per_minute=(
+            0.0 if driver_set.name == FEWEST_KM else _scale(defaults)["comfort_km_per_minute"]
+        ),
+        **_local_search_options(defaults),
     )
     trip_result = apca.solve() if cars is None else apca.result_for(cars)
     trip_result.driver_set_name = driver_set.name if plan_variant == "direct" else f"{driver_set.name} + Meetup Pooling"
@@ -812,7 +833,7 @@ def _optimize_single_driver_set(
         trip_result.return_total_cost_eur = sum(assignment.route_cost_eur for assignment in trip_result.return_assignments)
     _update_trip_balance_metrics(trip_result, routed_participants, destination)
     _update_plan_cost(
-        trip_result, routed_participants, destination, roads, ride_together_rules, pickup_order_rules
+        trip_result, routed_participants, destination, roads, ride_together_rules, pickup_order_rules, defaults
     )
     return trip_result
 
@@ -948,15 +969,21 @@ def _solve_optimal(participants, destination, driver_sets, options):
     """Best plan overall, the shortest one, the best with meetups, and the best for each scored driver set."""
     defaults = options["defaults"]
 
-    def finder(**changes) -> PlanFinder:
-        return PlanFinder(CarpoolProblem(
+    scale = _scale(defaults)
+    common = Weights(comfort_per_min=scale["comfort_km_per_minute"], car=scale["car_km"])
+    seconds = float(defaults.get("search_seconds", SEARCH_SECONDS))
+
+    def finder(weights: Weights = common, **changes) -> PlanFinder:
+        problem = CarpoolProblem(
             participants,
             destination,
             matrices=options["roads"].slice,
             pickup_order_rules=options["pickup_order_rules"],
             ride_together_rules=options["ride_together_rules"],
+            weights=weights,
             **changes,
-        ))
+        )
+        return PlanFinder(problem, seconds)
 
     def finish(driver_set, solution, people=participants, **extra):
         return _optimize_single_driver_set(people, destination, driver_set, cars=solution.cars, **options, **extra)
@@ -1025,6 +1052,8 @@ def _solve_all(participants, destination, driver_sets, *, defaults, pickup_order
             _problem_builder(participants, destination, roads),
             pickup_order_rules=pickup_order_rules,
             ride_together_rules=ride_together_rules,
+            **_scale(defaults),
+            **_local_search_options(defaults),
         )
         if frozenset(driver_set.driver_indices) not in known
     ]

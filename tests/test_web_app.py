@@ -1570,10 +1570,48 @@ class WebAppTests(unittest.TestCase):
 
     def test_settings_mark_what_each_method_uses(self) -> None:
         html = self.client.get("/settings").text
-        self.assertEqual(html.count("data-solver-setting"), 5)
+        self.assertEqual(html.count("data-solver-setting"), 8)
         self.assertIn('data-solver="ant_colony" data-uses="num_ants num_iterations alpha beta rho"', html)
         self.assertIn('data-solver="annealing" data-uses="num_iterations"', html)
-        self.assertIn('data-solver="optimal" data-uses=""', html)
+        self.assertIn('data-solver="optimal" data-uses="search_seconds"', html)
+
+    def _save_method(self, **fields: str) -> dict:
+        form = {
+            "num_ants": "12", "num_iterations": "30", "alpha": "1", "beta": "2", "rho": "0.2",
+            "map_latitude": "44.6", "map_longitude": "10.9", "map_zoom": "9",
+        }
+        response = self.client.post("/settings", data=form | fields, follow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        return get_app_settings()["optimization"]
+
+    def test_method_settings_are_saved_within_limits(self) -> None:
+        saved = self._save_method(car_km="12.5", comfort_km_per_minute="99", local_search_restarts="80")
+        self.assertEqual((saved["car_km"], saved["comfort_km_per_minute"]), (12.5, 10.0))
+        self.assertEqual((saved["local_search_restarts"], saved["search_seconds"]), (80, 1.0))
+        saved = self._save_method(car_km="nan", search_seconds="0")  # not a number keeps the old value
+        self.assertEqual((saved["car_km"], saved["search_seconds"]), (12.5, 0.1))
+        with patch.dict("os.environ", {"DMPROJECT_HOSTED": "1"}):
+            save_app_settings(
+                num_ants=1, num_iterations=1, alpha=1, beta=1, rho=0.1, map_latitude=44, map_longitude=11, map_zoom=9,
+                plan_return_separately=False, search_seconds=30, local_search_restarts=1000,
+            )
+        saved = get_app_settings()["optimization"]
+        self.assertEqual((saved["search_seconds"], saved["local_search_restarts"]), (2.0, 120))
+
+    def test_the_cost_of_a_car_changes_the_plan_of_every_method(self) -> None:
+        """Two drivers in opposite directions: only a dear car makes them share."""
+        for method in ("optimal", "local_search", "annealing", "ant_colony", "exhaustive"):
+            clear_all_data()
+            self.client.post("/destination", data={"name": "Middle", "latitude": "44.60", "longitude": "11.00"})
+            for name, latitude in (("North", "44.70"), ("South", "44.50")):
+                self.client.post("/participants", data={
+                    "name": name, "location_name": name, "latitude": latitude, "longitude": "11.00",
+                    "has_car": "true", "total_seats": "5", "fuel_type": "gasoline",
+                })
+            for car_km, cars in (("0", 2), ("100", 1)):
+                self._save_method(algorithm=method, car_km=car_km, comfort_km_per_minute="0")
+                best = run_optimization()["best_result"]
+                self.assertEqual(len(best.assignments), cars, (method, car_km))
 
     def test_optimization_infers_missing_pickup_timeline(self) -> None:
         from app.services import clear_all_data, load_example_trip

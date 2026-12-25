@@ -19,7 +19,13 @@ from itertools import combinations, islice
 from typing import Callable, Iterable, Sequence
 
 from core.apca import APCAAlgorithm
-from core.config import CAR_KM, COMFORT_KM_PER_MINUTE, WINDOW_KM_PER_MINUTE
+from core.config import (
+    CAR_KM,
+    COMFORT_KM_PER_MINUTE,
+    LOCAL_SEARCH_MAX_KICK,
+    LOCAL_SEARCH_RESTARTS,
+    WINDOW_KM_PER_MINUTE,
+)
 from core.logging_config import LOG_DEBUG, LOG_INFO
 from core.models import DriverSet, Location, Participant
 
@@ -32,12 +38,20 @@ MAX_FULL_SOLVES = 8
 ProblemBuilder = Callable[[Sequence[int]], tuple[list[Participant], list, list]]
 
 
-def plan_cost(total_km: float, excess_min: float, cars: int, window_violation_min: float = 0.0) -> float:
+def plan_cost(
+    total_km: float,
+    excess_min: float,
+    cars: int,
+    window_violation_min: float = 0.0,
+    *,
+    comfort_km_per_minute: float = COMFORT_KM_PER_MINUTE,
+    car_km: float = CAR_KM,
+) -> float:
     """Return the km-equivalent cost of a plan; lower is better."""
     return (
         total_km
-        + COMFORT_KM_PER_MINUTE * excess_min
-        + CAR_KM * cars
+        + comfort_km_per_minute * excess_min
+        + car_km * cars
         + WINDOW_KM_PER_MINUTE * window_violation_min
     )
 
@@ -47,7 +61,9 @@ def make_driver_set(name: str, participants: Sequence[Participant], drivers: Ite
     return DriverSet(name, drivers, sum(participants[index].car.available_seats for index in drivers))
 
 
-def _solution_cost(solver: APCAAlgorithm, assignment: dict[int, list[int]]) -> tuple[float, float]:
+def _solution_cost(
+    solver: APCAAlgorithm, assignment: dict[int, list[int]], car_km: float = CAR_KM
+) -> tuple[float, float]:
     """Return (km plus missed-window charge, full plan cost) for a solver-local assignment."""
     total_km = 0.0
     excess = 0.0
@@ -56,7 +72,15 @@ def _solution_cost(solver: APCAAlgorithm, assignment: dict[int, list[int]]) -> t
         total_km += solver._route_distance(driver, passengers)
         violation += solver._route_time_analysis(driver, passengers)["violation_min"]
         excess += solver._excess_ride_minutes(driver, passengers)
-    return total_km + WINDOW_KM_PER_MINUTE * violation, plan_cost(total_km, excess, len(assignment), violation)
+    cost = plan_cost(
+        total_km,
+        excess,
+        len(assignment),
+        violation,
+        comfort_km_per_minute=solver.comfort_km_per_minute,
+        car_km=car_km,
+    )
+    return total_km + WINDOW_KM_PER_MINUTE * violation, cost
 
 
 def feasible_driver_combinations(participants: Sequence[Participant]) -> list[tuple[int, ...]]:
@@ -82,6 +106,10 @@ def search_driver_sets(
     *,
     pickup_order_rules: Sequence[tuple[int, int]] = (),
     ride_together_rules: Sequence[tuple[int, int]] = (),
+    comfort_km_per_minute: float = COMFORT_KM_PER_MINUTE,
+    car_km: float = CAR_KM,
+    local_search_restarts: int = LOCAL_SEARCH_RESTARTS,
+    local_search_max_kick: int = LOCAL_SEARCH_MAX_KICK,
 ) -> list[DriverSet]:
     """Return the driver set with the fewest km and the one with the best km/comfort balance.
 
@@ -103,11 +131,13 @@ def search_driver_sets(
             ride_together_rules=list(ride_together_rules),
             road_distance_matrix_km=distance_matrix,
             road_duration_matrix_min=duration_matrix,
-            comfort_km_per_minute=COMFORT_KM_PER_MINUTE,
+            comfort_km_per_minute=comfort_km_per_minute,
+            local_search_restarts=local_search_restarts,
+            local_search_max_kick=local_search_max_kick,
         )
         assignment, unassigned = solver._seed_insertion()
         broken = len(unassigned) + solver._ride_together_violation_count(assignment, unassigned)
-        km, cost = _solution_cost(solver, assignment)
+        km, cost = _solution_cost(solver, assignment, car_km)
         screened.append((broken, km, cost, combo, solver))
 
     # Solve properly only the combinations that look promising on either measure.
@@ -119,7 +149,7 @@ def search_driver_sets(
         assignment, unassigned, fitness = solver._search_local()
         assignment, _fitness = solver._refine_pickup_orders(assignment, unassigned, fitness)
         broken = len(unassigned) + solver._ride_together_violation_count(assignment, unassigned)
-        km, cost = _solution_cost(solver, assignment)
+        km, cost = _solution_cost(solver, assignment, car_km)
         solved.append((broken, km, cost, combo))
         LOG_DEBUG(f"driver combination {combo}: {km:.1f} km, cost {cost:.1f}")
 
