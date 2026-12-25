@@ -21,10 +21,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool
-      - run: curl -fsSL --retry 3 -o /tmp/italy.osm.pbf https://download.geofabrik.de/europe/italy-latest.osm.pbf
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Download Italy, from the first source that answers
+        run: |
+          for url in https://download.geofabrik.de/europe/italy-latest.osm.pbf \
+                     https://download.openstreetmap.fr/extracts/europe/italy-latest.osm.pbf \
+                     https://download.openstreetmap.fr/extracts/europe/italy.osm.pbf; do
+            curl -fsSL --max-time 900 -o /tmp/italy.osm.pbf "$url" && echo "From $url" && exit 0
+          done
+          exit 1
       - run: osmium tags-filter /tmp/italy.osm.pbf nwr/amenity=cafe,restaurant,fast_food nwr/highway=services -o /tmp/food.osm.pbf
       - run: osmium export /tmp/food.osm.pbf -f geojsonseq -o /tmp/food.geojsonseq
-      - run: python3 scripts/build_food_places.py /tmp/food.geojsonseq
+      - run: python scripts/build_food_places.py /tmp/food.geojsonseq
       - name: Commit the new file
         run: |
           git config user.name "github-actions[bot]"
