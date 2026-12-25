@@ -14,7 +14,6 @@ from app.hosting import MemoryCache, is_hosted, user_agent, wait_for_turn
 
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
-PHOTON_URL = "https://photon.komoot.io/api/"
 _GEOCODE_CACHE = MemoryCache()
 _SUGGESTION_CACHE = MemoryCache()
 logger = logging.getLogger(__name__)
@@ -128,8 +127,9 @@ def search_addresses(query: str, limit: int = 5) -> list[dict[str, Any]]:
     normalized_query = _normalize_query(query)
     if not normalized_query:
         return []
-    if is_hosted():
-        return _search_photon(normalized_query, limit)
+    remembered = _SUGGESTION_CACHE.get(normalized_query) if is_hosted() else None
+    if remembered is not None:
+        return remembered
 
     params = urlencode(
         {
@@ -162,39 +162,8 @@ def search_addresses(query: str, limit: int = 5) -> list[dict[str, Any]]:
                 "longitude": float(match["lon"]),
             }
         )
-    return suggestions
-
-
-def _search_photon(query: str, limit: int) -> list[dict[str, Any]]:
-    """Suggest addresses while typing; Nominatim's policy forbids that use."""
-    cached = _SUGGESTION_CACHE.get(query)
-    if cached is not None:
-        return cached
-    params = urlencode({"q": query, "limit": max(1, min(limit, 10))})
-    request = Request(f"{PHOTON_URL}?{params}", headers={"User-Agent": user_agent()})
-    try:
-        wait_for_turn("photon", max_wait=3.0)
-        with urlopen(request, timeout=10) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except Exception as exc:
-        logger.warning("Address autocomplete failed: %s", exc)
-        raise ValueError("Address search is temporarily unavailable.") from exc
-    suggestions = []
-    for feature in payload.get("features", []):
-        place = feature.get("properties") or {}
-        longitude, latitude = feature["geometry"]["coordinates"][:2]
-        street = place.get("street") or ""
-        first = place.get("name") or f"{street} {place.get('housenumber') or ''}".strip()
-        city = place.get("city") or place.get("county") or ""
-        parts = [first, street if first != street and place.get("name") else "", place.get("postcode"), city, place.get("state"), place.get("country")]
-        display_name = ", ".join(dict.fromkeys(str(part) for part in parts if part))
-        if not display_name:
-            continue
-        label = f"{first}, {city}" if first and city and city.lower() not in first.lower() else first or display_name
-        suggestions.append(
-            {"display_name": display_name, "label": label, "latitude": float(latitude), "longitude": float(longitude)}
-        )
-    _SUGGESTION_CACHE.put(query, suggestions)
+    if is_hosted():
+        _SUGGESTION_CACHE.put(normalized_query, suggestions)
     return suggestions
 
 

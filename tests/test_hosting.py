@@ -210,14 +210,15 @@ class HostedModeTests(unittest.TestCase):
         self.assertNotEqual(new_path, path)
         self.assertEqual(self.visitor().get(new_path).status_code, 200)
 
-    def test_address_suggestions_use_photon_and_stay_out_of_the_database(self) -> None:
-        payload = {"features": [{"geometry": {"coordinates": [11.34, 44.49]}, "properties": {"street": "Via Roma", "housenumber": "1", "city": "Bologna"}}]}
-        with patch("app.geocoding.urlopen") as opened:
-            opened.return_value.__enter__.return_value.read.return_value = json.dumps(payload).encode()
-            geocoding._SUGGESTION_CACHE = hosting.MemoryCache()
-            results = self.visitor().get("/api/search-address", params={"query": "via roma"}).json()["results"]
-            self.assertTrue(opened.call_args.args[0].full_url.startswith("https://photon.komoot.io/"))
-        self.assertEqual(results[0]["label"], "Via Roma 1, Bologna")
+    def test_address_searches_are_remembered_outside_the_database(self) -> None:
+        match = {"display_name": "Via Roma, Bologna", "lat": "44.49", "lon": "11.34", "address": {"road": "Via Roma", "house_number": "1", "city": "Bologna"}}
+        geocoding._SUGGESTION_CACHE = hosting.MemoryCache()
+        with patch("app.geocoding.wait_for_turn"), patch("app.geocoding.urlopen") as opened:
+            opened.return_value.__enter__.return_value.read.return_value = json.dumps([match]).encode()
+            for query in ("Via Roma", "via  roma"):
+                results = self.visitor().get("/api/search-address", params={"query": query}).json()["results"]
+                self.assertEqual(results[0]["label"], "Via Roma 1, Bologna")
+        self.assertEqual(opened.call_count, 1)
         self.assertEqual(list(hosting._trips_dir().glob("*.db")), [])
 
 

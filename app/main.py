@@ -2659,7 +2659,7 @@ def reverse_geocode_endpoint(latitude: float, longitude: float):
 
 @app.get("/api/search-address")
 def search_address_endpoint(query: str):
-    """Return autocomplete suggestions for the map search box."""
+    """Return address matches for a press of Search."""
     try:
         payload = {"results": search_addresses(query)}
     except ValueError as error:
