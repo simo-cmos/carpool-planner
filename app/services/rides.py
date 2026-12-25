@@ -170,13 +170,23 @@ def choose_food_stop(kind: str, minutes: int) -> dict[str, Any]:
     arrival = min((value for value in arrivals if value is not None), default=None)
 
     candidates = []
+    found_closed = False
     for place in find_food_along_routes(_roads_near_the_end(last_stops, destination), kind):
+        if haversine_distance(_location(place), destination) > FOOD_SEARCH_KM:
+            continue
         state = "unknown"
         if arrival is not None:
             leave = arrival - haversine_distance(_location(place), destination) / ESTIMATED_AVERAGE_SPEED_KMH * 60
             state = _open_during_visit(place.get("opening_hours"), leave - minutes, leave)
-        if state != "closed" and haversine_distance(_location(place), destination) <= FOOD_SEARCH_KM:
+        if state == "closed":
+            found_closed = True
+        else:
             candidates.append(place | {"open": state})
+    if found_closed and not candidates:
+        raise ValueError(
+            "The places of this kind near the end of the route are closed when you would stop there."
+            " Try another kind or arrival time."
+        )
 
     def straight_detour(place: dict[str, Any]) -> float:
         spot = _location(place)

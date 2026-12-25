@@ -290,6 +290,15 @@ class RidesTests(unittest.TestCase):
         self.assertIn("No place of this kind near the end of the route.", response.text)
         self.assertIn("Best Plan:", response.text)
 
+    def test_only_closed_places_are_named_as_the_reason(self) -> None:
+        self._guest_trip()
+        self._import_and_plan()
+        response = self._add_stop([_place("Lunch only", 44.65, 11.00, "Mo-Su 12:00-14:00")])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("are closed when you would stop there", response.text)
+        both = [_place("Lunch only", 44.65, 11.00, "Mo-Su 12:00-14:00"), _place("Open", 44.65, 11.00)]
+        self.assertEqual(self._add_stop(both).status_code, 200)
+
     def test_food_stop_shows_wherever_the_plan_does(self) -> None:
         self._guest_trip()
         self._import_and_plan()
