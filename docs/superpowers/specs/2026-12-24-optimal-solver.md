@@ -72,3 +72,17 @@ Not measured on real roads or on the hosted server.
   four. When none is worth it on the shared scale, the plan that spares the cars the most is still
   offered. A meetup that spares no driving at all is no longer offered.
 - Settings saved while local search was the default move to the new default once.
+
+## Settings for each method (2026-12-25)
+
+The Settings page offers the values that change a plan, and highlights the ones a method reads.
+
+- **All methods:** the km charged per car and per minute beyond a fair ride. They do nothing when every
+  ride is fair and no car can be spared, as in the example trip.
+- **Best plan:** the search time. On random groups, 3 s instead of 1 s changed no plan for 8 or 20
+  people, 1 of 3 for 24, 2 of 3 for 30 and 1 of 3 for 38.
+- **Local search:** the restarts and the size of the shake-up before each. On 3 groups of 18, the
+  average cost was 396 without restarts, 380 with 60 and 375 with 200 (three times slower).
+- **Exhaustive:** nothing of its own, because it tries every split.
+
+The hosted site allows at most 2 s and 120 restarts.

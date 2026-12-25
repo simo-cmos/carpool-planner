@@ -29,6 +29,12 @@ APCA_SIGMA = 50.0
 DEFAULT_SOLVER = "optimal"
 SOLVER_CHOICES = ("optimal", "local_search", "annealing", "ant_colony", "exhaustive")
 
+# CPU seconds the default solver may spend on the recommended plan.
+SEARCH_SECONDS = 1.0
+# Local search: how often it starts again, and how many ride groups it moves at most before each new start.
+LOCAL_SEARCH_RESTARTS = 60
+LOCAL_SEARCH_MAX_KICK = 5
+
 # Cost estimation in EUR/km by fuel type.
 COST_PER_KM = {
     "electric": 0.04,

@@ -1215,7 +1215,6 @@
                 label.classList.toggle("in-use", relevant);
                 label.classList.toggle("not-in-use", !relevant);
             });
-            document.getElementById("solver-no-settings").hidden = used.length > 0;
         };
         solverSelect.addEventListener("change", showSolver);
         cards.forEach((card) => card.addEventListener("click", () => {

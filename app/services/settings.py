@@ -2,10 +2,24 @@
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import Any
 
 from core.logging_config import LOG_INFO, LOG_DEBUG
-from core.config import APCA_ALPHA, APCA_BETA, APCA_NUM_ANTS, APCA_NUM_ITERATIONS, APCA_RHO, DEFAULT_SOLVER, SOLVER_CHOICES
+from core.config import (
+    APCA_ALPHA,
+    APCA_BETA,
+    APCA_NUM_ANTS,
+    APCA_NUM_ITERATIONS,
+    APCA_RHO,
+    CAR_KM,
+    COMFORT_KM_PER_MINUTE,
+    DEFAULT_SOLVER,
+    LOCAL_SEARCH_MAX_KICK,
+    LOCAL_SEARCH_RESTARTS,
+    SEARCH_SECONDS,
+    SOLVER_CHOICES,
+)
 
 from app.hosting import is_hosted
 from app.database import get_setting, set_setting
@@ -21,6 +35,11 @@ DEFAULT_APP_SETTINGS = {
         "alpha": APCA_ALPHA,
         "beta": APCA_BETA,
         "rho": APCA_RHO,
+        "car_km": CAR_KM,
+        "comfort_km_per_minute": COMFORT_KM_PER_MINUTE,
+        "search_seconds": SEARCH_SECONDS,
+        "local_search_restarts": LOCAL_SEARCH_RESTARTS,
+        "local_search_max_kick": LOCAL_SEARCH_MAX_KICK,
         "plan_return_separately": False,
         "allow_meetup_pooling": True,
         "max_meetup_self_transfer_km": 3.0,
@@ -38,40 +57,52 @@ DEFAULT_APP_SETTINGS = {
 }
 
 
+# Smallest and largest value, and the largest on the hosted site, where one visitor's settings must
+# not stall the server for the rest.
+_LIMITS = {
+    "car_km": (0.0, 200.0, 200.0),
+    "comfort_km_per_minute": (0.0, 10.0, 10.0),
+    "search_seconds": (0.1, 30.0, 2.0),
+    "local_search_restarts": (0, 1000, 120),
+    "local_search_max_kick": (1, 20, 20),
+}
+# Every method ranks plans on the same scale, so these two always count.
+_SCALE = ("car_km", "comfort_km_per_minute")
+
 # Copy for the Settings drop-down and its hint cards. Ratings are 1-3 (meter elements).
 # "uses" names the settings a method reads; the page fades the others.
 SOLVER_CATALOG = {
     "optimal": {
         "name": "Best plan",
-        "uses": (),
+        "uses": (*_SCALE, "search_seconds"),
         "speed": 3, "quality": 3, "consistency": 3,
         "pro": "Chooses the drivers and the routes together and finds the best plan for groups up to about 24 people.",
         "con": "For bigger groups it returns a very good plan quickly, without proof that it is the best.",
     },
     "local_search": {
         "name": "Local search",
-        "uses": (),
+        "uses": (*_SCALE, "local_search_restarts", "local_search_max_kick"),
         "speed": 2, "quality": 2, "consistency": 3,
         "pro": "Fast and repeatable: the same people always get the same plan, usually the shortest one.",
         "con": "Can settle on a slightly longer plan when many rules pull against each other.",
     },
     "annealing": {
         "name": "Simulated annealing",
-        "uses": ("num_iterations",),
+        "uses": (*_SCALE, "num_iterations"),
         "speed": 2, "quality": 3, "consistency": 1,
         "pro": "Explores widely, so unusual fairness or time-window trade-offs get a fair look.",
         "con": "Results vary from run to run and it takes a few seconds on big groups.",
     },
     "ant_colony": {
         "name": "Ant colony",
-        "uses": ("num_ants", "num_iterations", "alpha", "beta", "rho"),
+        "uses": (*_SCALE, "num_ants", "num_iterations", "alpha", "beta", "rho"),
         "speed": 1, "quality": 2, "consistency": 1,
         "pro": "The original research method (Huang et al. 2019); the ants, iterations and alpha/beta/rho knobs apply here.",
         "con": "Slowest for the quality it reaches, random, and it needs tuning to beat local search.",
     },
     "exhaustive": {
         "name": "Exhaustive",
-        "uses": (),
+        "uses": _SCALE,
         "speed": 1, "quality": 3, "consistency": 3,
         "pro": "Checks every possible split, so the km are provably the shortest.",
         "con": "Only up to about 8 passengers; bigger groups silently use local search instead.",
@@ -102,6 +133,13 @@ def get_app_settings() -> dict[str, Any]:
     }
 
 
+def _within_limits(key: str, value: float | None, current: float) -> float:
+    if value is None or not isfinite(value):
+        return current
+    lowest, highest, highest_hosted = _LIMITS[key]
+    return type(lowest)(max(lowest, min(value, highest_hosted if is_hosted() else highest)))
+
+
 def save_app_settings(
     *,
     num_ants: int,
@@ -117,8 +155,17 @@ def save_app_settings(
     max_meetup_self_transfer_km: float = 3.0,
     notifications_enabled: bool = True,
     algorithm: str = DEFAULT_SOLVER,
+    **method_settings: float | None,
 ) -> None:
-    """Persist app defaults for map and optimization settings."""
+    """Persist app defaults for map and optimization settings.
+
+    *method_settings* are the ones in _LIMITS; a missing one keeps its value.
+    """
+    unknown = set(method_settings) - set(_LIMITS)
+    if unknown:
+        raise TypeError(f"unknown settings: {sorted(unknown)}")
+    current = get_app_settings()["optimization"]
+    limited = {key: _within_limits(key, method_settings.get(key), current[key]) for key in _LIMITS}
     if is_hosted():  # one visitor's knobs must not stall the server for the rest
         num_ants = max(1, min(num_ants, 60))
         num_iterations = max(1, min(num_iterations, 300))
@@ -134,6 +181,7 @@ def save_app_settings(
                 "alpha": alpha,
                 "beta": beta,
                 "rho": rho,
+                **limited,
                 "plan_return_separately": plan_return_separately,
                 "allow_meetup_pooling": allow_meetup_pooling,
                 "max_meetup_self_transfer_km": max_meetup_self_transfer_km,
