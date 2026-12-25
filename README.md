@@ -88,12 +88,13 @@ Either way, open <http://127.0.0.1:8000>.
 
 ## Demo data
 
-To see it populated without entering anyone's details, start the app, open **Settings →
-Workspace → Import**, and choose `demo/demo-workspace.json`. That's eight fictional
-participants around Bologna and a destination — enough to run driver selection and
-optimization end to end.
+To see a finished plan without entering anyone's details, press **Look at the example trip** on
+the home page. Seven fictional friends from Reggio Emilia, Rio Saliceto, Carpi, Modena and
+Formigine go to a club in Bologna, with a kebab on the way, guest replies and food votes
+included. **Create your own plan** puts the example away again.
 
-Importing replaces the current workspace, so export first if you have real data in it.
+The example takes the place of your current trip. **Rules → Undo last replace** brings that trip back.
+The example is made by `scripts/generate_demo_data.py`.
 
 ## Sharing a trip
 

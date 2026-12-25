@@ -14,11 +14,13 @@ from app.services.common import (
     check_coordinates,
     current_workspace_key,
     current_workspace_snapshot,
+    forget_example_trip,
     get_cached_optimization_result,
     load_workspace_snapshot,
 )
 from app.services.destinations import list_saved_destinations, save_destination_favorite
 from app.services.invites import generate_token, list_trip_responses
+from app.services.meetup_spots import list_saved_meetup_spots, save_meetup_spot
 
 FOOD_STOP_SETTING = "food_stop"
 BACKUP_FORMAT = "dmproject-workspace"
@@ -37,6 +39,7 @@ def export_workspace_backup() -> str:
             "food_stop": get_setting(FOOD_STOP_SETTING, None),
             "invites": _export_invites(),
             "destinations": list_saved_destinations(),
+            "meetup_spots": list_saved_meetup_spots(),
             "groups": [
                 dict(row)
                 for row in fetch_all("SELECT name, snapshot_json FROM saved_groups ORDER BY id ASC")
@@ -147,8 +150,20 @@ def _load_backup(payload: dict[str, Any], workspace: dict[str, Any]) -> dict[str
     """Replace the current trip and add the saved invites, places, crews and past trips."""
     LOG_INFO("importing workspace backup")
     backup_current_workspace("import_workspace_backup")
+    forget_example_trip()
     for person in workspace["participants"]:
         check_coordinates(float(person["latitude"]), float(person["longitude"]))
+    for spot in payload.get("meetup_spots") or []:
+        check_coordinates(float(spot["latitude"]), float(spot["longitude"]))
+        save_meetup_spot(
+            name=spot["name"],
+            address_text=spot.get("address_text"),
+            latitude=float(spot["latitude"]),
+            longitude=float(spot["longitude"]),
+            is_free_parking=bool(spot.get("is_free_parking")),
+            has_ev_charging=bool(spot.get("has_ev_charging")),
+            notes=spot.get("notes"),
+        )
     new_ids = load_workspace_snapshot(workspace)
     if isinstance(payload.get("plan"), dict):
         # People keep their order on import, so the saved plan still fits them.

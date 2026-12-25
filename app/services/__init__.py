@@ -24,7 +24,6 @@ from app.services.common import (
     get_pickup_order_rules,
     get_ride_together_rules,
     get_workspace_backup,
-    load_sample_dataset,
     mark_current_dataset_context_customized,
     resolve_location_input,
     restore_workspace_backup,
@@ -85,6 +84,13 @@ from app.services.rides import (
     share_plan_with_guests,
     switch_food_stop,
 )
+from app.services.example import (
+    draw_example_in_background,
+    example_guest,
+    is_example_trip,
+    leave_example_trip,
+    load_example_trip,
+)
 from app.services.settings import SOLVER_CATALOG, get_app_settings, save_app_settings, save_public_access_url, save_public_access_urls
 from app.services.workspace import export_workspace_backup, import_workspace_backup
 
@@ -117,6 +123,8 @@ __all__ = [
     "current_workspace_snapshot",
     "current_workspace_key",
     "delete_pickup_order_rule",
+    "draw_example_in_background",
+    "example_guest",
     "delete_ride_together_rule",
     "delete_group",
     "delete_participant",
@@ -156,7 +164,9 @@ __all__ = [
     "list_trip_responses",
     "set_trip_invite_open",
     "list_trip_history",
-    "load_sample_dataset",
+    "is_example_trip",
+    "leave_example_trip",
+    "load_example_trip",
     "mark_current_dataset_context_customized",
     "reorder_participants",
     "resolve_location_input",

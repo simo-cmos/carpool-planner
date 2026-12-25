@@ -64,6 +64,7 @@ class HostedModeTests(unittest.TestCase):
             patch("app.mapping.urlopen", side_effect=OSError("offline")),
             patch("app.main.urlopen", side_effect=OSError("offline")),
             patch("app.hosting.wait_for_turn"),
+            patch("app.hosting._open_example"),  # tests/test_example.py covers it
         ):
             patcher.start()
             self.addCleanup(patcher.stop)

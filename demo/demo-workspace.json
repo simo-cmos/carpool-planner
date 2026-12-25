@@ -1,298 +1,1290 @@
 {
-  "format": "dmproject-workspace",
-  "version": 1,
-  "workspace": {
-    "participants": [
-      {
-        "id": 1,
-        "name": "Giulia",
-        "address_text": "Modena, Piazza Grande",
-        "location_name": "Modena, Piazza Grande",
-        "latitude": 44.6462,
-        "longitude": 10.9252,
-        "has_car": 1,
-        "vehicle_type": "car",
-        "pickup_mode": "home",
-        "pickup_location_name": null,
-        "pickup_address_text": null,
-        "pickup_latitude": null,
-        "pickup_longitude": null,
-        "fuel_type": "gasoline",
-        "consumption_l_per_100km": 6.7,
-        "total_seats": 5,
-        "habit_score": 8.0,
-        "role_tag": "standard",
-        "availability_tag": "available",
-        "pickup_flexible": 1,
-        "priority_rank": 100,
-        "active_in_trip": 1,
-        "outbound_earliest_time": null,
-        "outbound_latest_time": null,
-        "return_earliest_time": null,
-        "return_latest_time": null,
-        "force_drive_alone": 0,
-        "time_preferences_summary": "Fully flexible timing"
-      },
-      {
-        "id": 2,
-        "name": "Marco",
-        "address_text": "Reggio Emilia, Stazione",
-        "location_name": "Reggio Emilia, Stazione",
-        "latitude": 44.7009,
-        "longitude": 10.6297,
-        "has_car": 1,
-        "vehicle_type": "car",
-        "pickup_mode": "home",
-        "pickup_location_name": null,
-        "pickup_address_text": null,
-        "pickup_latitude": null,
-        "pickup_longitude": null,
-        "fuel_type": "diesel",
-        "consumption_l_per_100km": 4.9,
-        "total_seats": 4,
-        "habit_score": 6.0,
-        "role_tag": "standard",
-        "availability_tag": "available",
-        "pickup_flexible": 1,
-        "priority_rank": 100,
-        "active_in_trip": 1,
-        "outbound_earliest_time": null,
-        "outbound_latest_time": null,
-        "return_earliest_time": null,
-        "return_latest_time": null,
-        "force_drive_alone": 0,
-        "time_preferences_summary": "Fully flexible timing"
-      },
-      {
-        "id": 3,
-        "name": "Sofia",
-        "address_text": "Carpi, Piazza dei Martiri",
-        "location_name": "Carpi, Piazza dei Martiri",
-        "latitude": 44.7836,
-        "longitude": 10.8853,
-        "has_car": 1,
-        "vehicle_type": "car",
-        "pickup_mode": "home",
-        "pickup_location_name": null,
-        "pickup_address_text": null,
-        "pickup_latitude": null,
-        "pickup_longitude": null,
-        "fuel_type": "electric",
-        "consumption_l_per_100km": 0.0,
-        "total_seats": 4,
-        "habit_score": 7.0,
-        "role_tag": "standard",
-        "availability_tag": "available",
-        "pickup_flexible": 1,
-        "priority_rank": 100,
-        "active_in_trip": 1,
-        "outbound_earliest_time": null,
-        "outbound_latest_time": null,
-        "return_earliest_time": null,
-        "return_latest_time": null,
-        "force_drive_alone": 0,
-        "time_preferences_summary": "Fully flexible timing"
-      },
-      {
-        "id": 4,
-        "name": "Luca",
-        "address_text": "Sassuolo, Parco Ducale",
-        "location_name": "Sassuolo, Parco Ducale",
-        "latitude": 44.5416,
-        "longitude": 10.7844,
-        "has_car": 1,
-        "vehicle_type": "car",
-        "pickup_mode": "home",
-        "pickup_location_name": null,
-        "pickup_address_text": null,
-        "pickup_latitude": null,
-        "pickup_longitude": null,
-        "fuel_type": "gasoline",
-        "consumption_l_per_100km": 6.2,
-        "total_seats": 2,
-        "habit_score": 3.0,
-        "role_tag": "standard",
-        "availability_tag": "available",
-        "pickup_flexible": 1,
-        "priority_rank": 100,
-        "active_in_trip": 1,
-        "outbound_earliest_time": null,
-        "outbound_latest_time": null,
-        "return_earliest_time": null,
-        "return_latest_time": null,
-        "force_drive_alone": 0,
-        "time_preferences_summary": "Fully flexible timing"
-      },
-      {
-        "id": 5,
-        "name": "Elena",
-        "address_text": "Casalecchio di Reno, Municipio",
-        "location_name": "Casalecchio di Reno, Municipio",
-        "latitude": 44.4757,
-        "longitude": 11.2769,
-        "has_car": 0,
-        "vehicle_type": "car",
-        "pickup_mode": "home",
-        "pickup_location_name": null,
-        "pickup_address_text": null,
-        "pickup_latitude": null,
-        "pickup_longitude": null,
-        "fuel_type": null,
-        "consumption_l_per_100km": null,
-        "total_seats": null,
-        "habit_score": 5.0,
-        "role_tag": "standard",
-        "availability_tag": "available",
-        "pickup_flexible": 1,
-        "priority_rank": 100,
-        "active_in_trip": 1,
-        "outbound_earliest_time": null,
-        "outbound_latest_time": null,
-        "return_earliest_time": null,
-        "return_latest_time": null,
-        "force_drive_alone": 0,
-        "time_preferences_summary": "Fully flexible timing"
-      },
-      {
-        "id": 6,
-        "name": "Davide",
-        "address_text": "Budrio, Stazione",
-        "location_name": "Budrio, Stazione",
-        "latitude": 44.5372,
-        "longitude": 11.5347,
-        "has_car": 0,
-        "vehicle_type": "car",
-        "pickup_mode": "home",
-        "pickup_location_name": null,
-        "pickup_address_text": null,
-        "pickup_latitude": null,
-        "pickup_longitude": null,
-        "fuel_type": null,
-        "consumption_l_per_100km": null,
-        "total_seats": null,
-        "habit_score": 4.0,
-        "role_tag": "standard",
-        "availability_tag": "available",
-        "pickup_flexible": 1,
-        "priority_rank": 100,
-        "active_in_trip": 1,
-        "outbound_earliest_time": null,
-        "outbound_latest_time": null,
-        "return_earliest_time": null,
-        "return_latest_time": null,
-        "force_drive_alone": 0,
-        "time_preferences_summary": "Fully flexible timing"
-      },
-      {
-        "id": 7,
-        "name": "Chiara",
-        "address_text": "Ferrara, Stazione",
-        "location_name": "Ferrara, Stazione",
-        "latitude": 44.8449,
-        "longitude": 11.5989,
-        "has_car": 0,
-        "vehicle_type": "car",
-        "pickup_mode": "home",
-        "pickup_location_name": null,
-        "pickup_address_text": null,
-        "pickup_latitude": null,
-        "pickup_longitude": null,
-        "fuel_type": null,
-        "consumption_l_per_100km": null,
-        "total_seats": null,
-        "habit_score": 6.0,
-        "role_tag": "standard",
-        "availability_tag": "available",
-        "pickup_flexible": 1,
-        "priority_rank": 100,
-        "active_in_trip": 1,
-        "outbound_earliest_time": null,
-        "outbound_latest_time": null,
-        "return_earliest_time": null,
-        "return_latest_time": null,
-        "force_drive_alone": 0,
-        "time_preferences_summary": "Fully flexible timing"
-      },
-      {
-        "id": 8,
-        "name": "Paolo",
-        "address_text": "Imola, Piazza Matteotti",
-        "location_name": "Imola, Piazza Matteotti",
-        "latitude": 44.3531,
-        "longitude": 11.7147,
-        "has_car": 0,
-        "vehicle_type": "car",
-        "pickup_mode": "home",
-        "pickup_location_name": null,
-        "pickup_address_text": null,
-        "pickup_latitude": null,
-        "pickup_longitude": null,
-        "fuel_type": null,
-        "consumption_l_per_100km": null,
-        "total_seats": null,
-        "habit_score": 2.0,
-        "role_tag": "standard",
-        "availability_tag": "available",
-        "pickup_flexible": 1,
-        "priority_rank": 100,
-        "active_in_trip": 1,
-        "outbound_earliest_time": null,
-        "outbound_latest_time": null,
-        "return_earliest_time": null,
-        "return_latest_time": null,
-        "force_drive_alone": 0,
-        "time_preferences_summary": "Fully flexible timing"
-      }
-    ],
-    "destination": {
-      "name": "Arena Parco Nord, Bologna",
-      "latitude": 44.5253,
-      "longitude": 11.362,
-      "address_text": "Via Stalingrado 81, Bologna",
-      "target_arrival_time": "20:30"
-    },
-    "settings": {
-      "map_center": {
-        "latitude": 44.6471,
-        "longitude": 10.9252,
-        "zoom": 9
-      },
-      "optimization": {
-        "algorithm": "local_search",
-        "num_ants": 30,
-        "num_iterations": 150,
-        "alpha": 1.0,
-        "beta": 2.5,
-        "rho": 0.15,
-        "plan_return_separately": false,
-        "allow_meetup_pooling": true,
-        "max_meetup_self_transfer_km": 3.0
-      },
-      "sharing": {
-        "guest_public_base_url": "",
-        "admin_public_base_url": ""
-      },
-      "notifications": {
-        "enabled": true,
-        "notify_guest_visits": true,
-        "notify_guest_submissions": true,
-        "poll_seconds": 5
-      }
-    },
-    "pickup_order_rules": [],
-    "ride_together_rules": []
-  },
-  "destinations": [
-    {
-      "id": 1,
-      "name": "DumBO, Bologna",
-      "address_text": "DumBO, Bologna",
-      "latitude": 44.5055,
-      "longitude": 11.3247,
-      "target_arrival_time": "21:00",
-      "created_at": "2026-09-10 08:59:14"
-    }
+ "format": "dmproject-workspace",
+ "version": 1,
+ "workspace": {
+  "participants": [
+   {
+    "name": "Giulia",
+    "address_text": "Piazza Prampolini, Reggio Emilia",
+    "location_name": "Piazza Prampolini, Reggio Emilia",
+    "latitude": 44.698,
+    "longitude": 10.6308,
+    "pickup_mode": "home",
+    "pickup_flexible": 1,
+    "has_car": 1,
+    "vehicle_type": "car",
+    "fuel_type": "hybrid",
+    "consumption_l_per_100km": 4.3,
+    "total_seats": 5,
+    "role_tag": "standard",
+    "id": 1,
+    "habit_score": 6.0,
+    "priority_rank": 1
+   },
+   {
+    "name": "Chiara",
+    "address_text": "Stazione, Reggio Emilia",
+    "location_name": "Stazione, Reggio Emilia",
+    "latitude": 44.69783,
+    "longitude": 10.64251,
+    "pickup_mode": "home",
+    "pickup_flexible": 1,
+    "has_car": 0,
+    "vehicle_type": "car",
+    "fuel_type": null,
+    "consumption_l_per_100km": null,
+    "total_seats": null,
+    "role_tag": "standard",
+    "id": 2,
+    "habit_score": 5.0,
+    "priority_rank": 2
+   },
+   {
+    "name": "Marco",
+    "address_text": "Piazza Carducci, Rio Saliceto",
+    "location_name": "Piazza Carducci, Rio Saliceto",
+    "latitude": 44.8105,
+    "longitude": 10.80314,
+    "pickup_mode": "home",
+    "pickup_flexible": 1,
+    "has_car": 0,
+    "vehicle_type": "car",
+    "fuel_type": null,
+    "consumption_l_per_100km": null,
+    "total_seats": null,
+    "role_tag": "standard",
+    "id": 3,
+    "habit_score": 5.0,
+    "priority_rank": 3
+   },
+   {
+    "name": "Sofia",
+    "address_text": "Piazza dei Martiri, Carpi",
+    "location_name": "Piazza dei Martiri, Carpi",
+    "latitude": 44.78346,
+    "longitude": 10.88527,
+    "pickup_mode": "home",
+    "pickup_flexible": 1,
+    "has_car": 1,
+    "vehicle_type": "car",
+    "fuel_type": "electric",
+    "consumption_l_per_100km": 0.0,
+    "total_seats": 4,
+    "role_tag": "standard",
+    "id": 4,
+    "habit_score": 7.0,
+    "priority_rank": 4
+   },
+   {
+    "name": "Luca",
+    "address_text": "Parco Ferrari, Modena",
+    "location_name": "Parco Ferrari, Modena",
+    "latitude": 44.64981,
+    "longitude": 10.90734,
+    "pickup_mode": "home",
+    "pickup_flexible": 1,
+    "has_car": 0,
+    "vehicle_type": "car",
+    "fuel_type": null,
+    "consumption_l_per_100km": null,
+    "total_seats": null,
+    "role_tag": "standard",
+    "id": 5,
+    "habit_score": 5.0,
+    "priority_rank": 5
+   },
+   {
+    "name": "Elena",
+    "address_text": "Stazione, Modena",
+    "location_name": "Stazione, Modena",
+    "latitude": 44.6536,
+    "longitude": 10.9305,
+    "pickup_mode": "home",
+    "pickup_flexible": 1,
+    "has_car": 0,
+    "vehicle_type": "car",
+    "fuel_type": null,
+    "consumption_l_per_100km": null,
+    "total_seats": null,
+    "role_tag": "standard",
+    "id": 6,
+    "habit_score": 5.0,
+    "priority_rank": 6
+   },
+   {
+    "name": "Davide",
+    "address_text": "Castello di Formigine",
+    "location_name": "Castello di Formigine",
+    "latitude": 44.57527,
+    "longitude": 10.84608,
+    "pickup_mode": "home",
+    "pickup_flexible": 1,
+    "has_car": 1,
+    "vehicle_type": "car",
+    "fuel_type": "diesel",
+    "consumption_l_per_100km": 4.9,
+    "total_seats": 5,
+    "role_tag": "standard",
+    "id": 7,
+    "habit_score": 3.0,
+    "priority_rank": 7
+   }
   ],
-  "groups": [],
-  "history": []
+  "destination": {
+   "name": "Link, Bologna",
+   "address_text": "Via Fantoni 21, Bologna",
+   "latitude": 44.51243,
+   "longitude": 11.41544,
+   "target_arrival_time": "22:30"
+  },
+  "pickup_order_rules": [],
+  "ride_together_rules": []
+ },
+ "invites": [
+  {
+   "token": "example-link",
+   "trip_name": "Link, Bologna",
+   "destination_name": "Link, Bologna",
+   "destination_address_text": "Via Fantoni 21, Bologna",
+   "destination_latitude": 44.51243,
+   "destination_longitude": 11.41544,
+   "target_arrival_time": "22:30",
+   "status": "open",
+   "created_at": "2026-12-25 10:00:00",
+   "responses": [
+    {
+     "name": "Giulia",
+     "address_text": "Piazza Prampolini, Reggio Emilia",
+     "location_name": "Piazza Prampolini, Reggio Emilia",
+     "latitude": 44.698,
+     "longitude": 10.6308,
+     "pickup_mode": "home",
+     "pickup_flexible": 1,
+     "has_car": 1,
+     "vehicle_type": "car",
+     "fuel_type": "hybrid",
+     "consumption_l_per_100km": 4.3,
+     "total_seats": 5,
+     "role_tag": "standard",
+     "response_token": "example-giulia",
+     "status": "imported",
+     "food_stop_vote": "pizza",
+     "imported_participant_id": 1,
+     "created_at": "2026-12-25 10:00:00",
+     "updated_at": "2026-12-25 10:00:00"
+    },
+    {
+     "name": "Chiara",
+     "address_text": "Stazione, Reggio Emilia",
+     "location_name": "Stazione, Reggio Emilia",
+     "latitude": 44.69783,
+     "longitude": 10.64251,
+     "pickup_mode": "home",
+     "pickup_flexible": 1,
+     "has_car": 0,
+     "vehicle_type": "car",
+     "fuel_type": null,
+     "consumption_l_per_100km": null,
+     "total_seats": null,
+     "role_tag": "standard",
+     "response_token": "example-chiara",
+     "status": "imported",
+     "food_stop_vote": "kebab",
+     "imported_participant_id": 2,
+     "created_at": "2026-12-25 10:00:00",
+     "updated_at": "2026-12-25 10:00:00"
+    },
+    {
+     "name": "Marco",
+     "address_text": "Piazza Carducci, Rio Saliceto",
+     "location_name": "Piazza Carducci, Rio Saliceto",
+     "latitude": 44.8105,
+     "longitude": 10.80314,
+     "pickup_mode": "home",
+     "pickup_flexible": 1,
+     "has_car": 0,
+     "vehicle_type": "car",
+     "fuel_type": null,
+     "consumption_l_per_100km": null,
+     "total_seats": null,
+     "role_tag": "standard",
+     "response_token": "example-marco",
+     "status": "imported",
+     "food_stop_vote": "kebab",
+     "imported_participant_id": 3,
+     "created_at": "2026-12-25 10:00:00",
+     "updated_at": "2026-12-25 10:00:00"
+    },
+    {
+     "name": "Sofia",
+     "address_text": "Piazza dei Martiri, Carpi",
+     "location_name": "Piazza dei Martiri, Carpi",
+     "latitude": 44.78346,
+     "longitude": 10.88527,
+     "pickup_mode": "home",
+     "pickup_flexible": 1,
+     "has_car": 1,
+     "vehicle_type": "car",
+     "fuel_type": "electric",
+     "consumption_l_per_100km": 0.0,
+     "total_seats": 4,
+     "role_tag": "standard",
+     "response_token": "example-sofia",
+     "status": "imported",
+     "food_stop_vote": "pizza",
+     "imported_participant_id": 4,
+     "created_at": "2026-12-25 10:00:00",
+     "updated_at": "2026-12-25 10:00:00"
+    },
+    {
+     "name": "Luca",
+     "address_text": "Parco Ferrari, Modena",
+     "location_name": "Parco Ferrari, Modena",
+     "latitude": 44.64981,
+     "longitude": 10.90734,
+     "pickup_mode": "home",
+     "pickup_flexible": 1,
+     "has_car": 0,
+     "vehicle_type": "car",
+     "fuel_type": null,
+     "consumption_l_per_100km": null,
+     "total_seats": null,
+     "role_tag": "standard",
+     "response_token": "example-luca",
+     "status": "imported",
+     "food_stop_vote": "kebab",
+     "imported_participant_id": 5,
+     "created_at": "2026-12-25 10:00:00",
+     "updated_at": "2026-12-25 10:00:00"
+    },
+    {
+     "name": "Elena",
+     "address_text": "Stazione, Modena",
+     "location_name": "Stazione, Modena",
+     "latitude": 44.6536,
+     "longitude": 10.9305,
+     "pickup_mode": "home",
+     "pickup_flexible": 1,
+     "has_car": 0,
+     "vehicle_type": "car",
+     "fuel_type": null,
+     "consumption_l_per_100km": null,
+     "total_seats": null,
+     "role_tag": "standard",
+     "response_token": "example-elena",
+     "status": "imported",
+     "food_stop_vote": "kfc",
+     "imported_participant_id": 6,
+     "created_at": "2026-12-25 10:00:00",
+     "updated_at": "2026-12-25 10:00:00"
+    },
+    {
+     "name": "Davide",
+     "address_text": "Castello di Formigine",
+     "location_name": "Castello di Formigine",
+     "latitude": 44.57527,
+     "longitude": 10.84608,
+     "pickup_mode": "home",
+     "pickup_flexible": 1,
+     "has_car": 1,
+     "vehicle_type": "car",
+     "fuel_type": "diesel",
+     "consumption_l_per_100km": 4.9,
+     "total_seats": 5,
+     "role_tag": "standard",
+     "response_token": "example-davide",
+     "status": "imported",
+     "food_stop_vote": "kebab",
+     "imported_participant_id": 7,
+     "created_at": "2026-12-25 10:00:00",
+     "updated_at": "2026-12-25 10:00:00"
+    }
+   ]
+  }
+ ],
+ "destinations": [
+  {
+   "name": "Piazza Maggiore, Bologna",
+   "address_text": "Piazza Maggiore, Bologna",
+   "latitude": 44.49366,
+   "longitude": 11.34305,
+   "target_arrival_time": "22:30"
+  },
+  {
+   "name": "Locomotiv Club, Bologna",
+   "address_text": "Via Sebastiano Serlio 25/2, Bologna",
+   "latitude": 44.50732,
+   "longitude": 11.35231,
+   "target_arrival_time": "22:30"
+  },
+  {
+   "name": "Estragon, Bologna",
+   "address_text": "Via Stalingrado 83, Bologna",
+   "latitude": 44.52187,
+   "longitude": 11.3708,
+   "target_arrival_time": "22:30"
+  }
+ ],
+ "groups": [],
+ "history": [],
+ "meetup_spots": [
+  {
+   "name": "Stazione Mediopadana, Reggio Emilia",
+   "address_text": "Stazione Mediopadana, Reggio Emilia",
+   "latitude": 44.72458,
+   "longitude": 10.65478,
+   "is_free_parking": 0,
+   "has_ev_charging": 0,
+   "notes": null
+  },
+  {
+   "name": "Stazione di Carpi",
+   "address_text": "Stazione di Carpi",
+   "latitude": 44.7822,
+   "longitude": 10.89187,
+   "is_free_parking": 0,
+   "has_ev_charging": 0,
+   "notes": null
+  },
+  {
+   "name": "Policlinico, Modena",
+   "address_text": "Policlinico, Modena",
+   "latitude": 44.63675,
+   "longitude": 10.94217,
+   "is_free_parking": 0,
+   "has_ev_charging": 0,
+   "notes": null
+  },
+  {
+   "name": "Autostazione, Modena",
+   "address_text": "Autostazione, Modena",
+   "latitude": 44.65088,
+   "longitude": 10.91927,
+   "is_free_parking": 0,
+   "has_ev_charging": 0,
+   "notes": null
+  }
+ ],
+ "plan": {
+  "scores": [
+   {
+    "participant_index": 0,
+    "name": "Giulia",
+    "score_distance_passengers": 1.0,
+    "score_environmental": 1.0,
+    "score_distance_destination": 1.0,
+    "score_available_seats": 1.0,
+    "score_habit": 0.8571428571428571,
+    "total_score": 4.857142857142857
+   },
+   {
+    "participant_index": 3,
+    "name": "Sofia",
+    "score_distance_passengers": 0.02939780160967738,
+    "score_environmental": 0.10749999999999998,
+    "score_distance_destination": 0.7890301079710386,
+    "score_available_seats": 0.75,
+    "score_habit": 1.0,
+    "total_score": 2.675927909580716
+   },
+   {
+    "participant_index": 6,
+    "name": "Davide",
+    "score_distance_passengers": 0.022723482984467934,
+    "score_environmental": 0.21938775510204078,
+    "score_distance_destination": 0.6975777280515474,
+    "score_available_seats": 1.0,
+    "score_habit": 0.42857142857142855,
+    "total_score": 2.3682603947094845
+   }
+  ],
+  "driver_sets": [
+   {
+    "name": "Best Score",
+    "driver_indices": [
+     0,
+     3
+    ],
+    "total_seats": 7,
+    "scores": {
+     "0": 4.857142857142857,
+     "3": 2.675927909580716
+    }
+   },
+   {
+    "name": "Detour-Aware",
+    "driver_indices": [
+     0,
+     3,
+     6
+    ],
+    "total_seats": 11,
+    "scores": {
+     "0": 66.7043,
+     "3": 61.29,
+     "6": 63.8407
+    }
+   },
+   {
+    "name": "Balanced",
+    "driver_indices": [
+     0,
+     6
+    ],
+    "total_seats": 8,
+    "scores": {}
+   },
+   {
+    "name": "Fewest km",
+    "driver_indices": [
+     0,
+     6
+    ],
+    "total_seats": 8,
+    "scores": {}
+   }
+  ],
+  "participants": [
+   {
+    "name": "Giulia",
+    "location": {
+     "name": "Piazza Prampolini, Reggio Emilia",
+     "latitude": 44.698,
+     "longitude": 10.6308,
+     "target_arrival_time_min": null
+    },
+    "home_location": {
+     "name": "Piazza Prampolini, Reggio Emilia",
+     "latitude": 44.698,
+     "longitude": 10.6308,
+     "target_arrival_time_min": null
+    },
+    "pickup_location": null,
+    "pickup_mode": "home",
+    "pickup_flexible": true,
+    "car": {
+     "fuel_type": "hybrid",
+     "consumption_l_per_100km": 4.3,
+     "total_seats": 5,
+     "vehicle_type": "car"
+    },
+    "habit_score": 6.0,
+    "force_drive_alone": false,
+    "outbound_earliest_time_min": null,
+    "outbound_latest_time_min": null,
+    "return_earliest_time_min": null,
+    "return_latest_time_min": null
+   },
+   {
+    "name": "Chiara",
+    "location": {
+     "name": "Stazione, Reggio Emilia",
+     "latitude": 44.69783,
+     "longitude": 10.64251,
+     "target_arrival_time_min": null
+    },
+    "home_location": {
+     "name": "Stazione, Reggio Emilia",
+     "latitude": 44.69783,
+     "longitude": 10.64251,
+     "target_arrival_time_min": null
+    },
+    "pickup_location": null,
+    "pickup_mode": "home",
+    "pickup_flexible": true,
+    "car": null,
+    "habit_score": 5.0,
+    "force_drive_alone": false,
+    "outbound_earliest_time_min": null,
+    "outbound_latest_time_min": null,
+    "return_earliest_time_min": null,
+    "return_latest_time_min": null
+   },
+   {
+    "name": "Marco",
+    "location": {
+     "name": "Piazza Carducci, Rio Saliceto",
+     "latitude": 44.8105,
+     "longitude": 10.80314,
+     "target_arrival_time_min": null
+    },
+    "home_location": {
+     "name": "Piazza Carducci, Rio Saliceto",
+     "latitude": 44.8105,
+     "longitude": 10.80314,
+     "target_arrival_time_min": null
+    },
+    "pickup_location": null,
+    "pickup_mode": "home",
+    "pickup_flexible": true,
+    "car": null,
+    "habit_score": 5.0,
+    "force_drive_alone": false,
+    "outbound_earliest_time_min": null,
+    "outbound_latest_time_min": null,
+    "return_earliest_time_min": null,
+    "return_latest_time_min": null
+   },
+   {
+    "name": "Sofia",
+    "location": {
+     "name": "Piazza dei Martiri, Carpi",
+     "latitude": 44.78346,
+     "longitude": 10.88527,
+     "target_arrival_time_min": null
+    },
+    "home_location": {
+     "name": "Piazza dei Martiri, Carpi",
+     "latitude": 44.78346,
+     "longitude": 10.88527,
+     "target_arrival_time_min": null
+    },
+    "pickup_location": null,
+    "pickup_mode": "home",
+    "pickup_flexible": true,
+    "car": {
+     "fuel_type": "electric",
+     "consumption_l_per_100km": 0.0,
+     "total_seats": 4,
+     "vehicle_type": "car"
+    },
+    "habit_score": 7.0,
+    "force_drive_alone": false,
+    "outbound_earliest_time_min": null,
+    "outbound_latest_time_min": null,
+    "return_earliest_time_min": null,
+    "return_latest_time_min": null
+   },
+   {
+    "name": "Luca",
+    "location": {
+     "name": "Parco Ferrari, Modena",
+     "latitude": 44.64981,
+     "longitude": 10.90734,
+     "target_arrival_time_min": null
+    },
+    "home_location": {
+     "name": "Parco Ferrari, Modena",
+     "latitude": 44.64981,
+     "longitude": 10.90734,
+     "target_arrival_time_min": null
+    },
+    "pickup_location": null,
+    "pickup_mode": "home",
+    "pickup_flexible": true,
+    "car": null,
+    "habit_score": 5.0,
+    "force_drive_alone": false,
+    "outbound_earliest_time_min": null,
+    "outbound_latest_time_min": null,
+    "return_earliest_time_min": null,
+    "return_latest_time_min": null
+   },
+   {
+    "name": "Elena",
+    "location": {
+     "name": "Stazione, Modena",
+     "latitude": 44.6536,
+     "longitude": 10.9305,
+     "target_arrival_time_min": null
+    },
+    "home_location": {
+     "name": "Stazione, Modena",
+     "latitude": 44.6536,
+     "longitude": 10.9305,
+     "target_arrival_time_min": null
+    },
+    "pickup_location": null,
+    "pickup_mode": "home",
+    "pickup_flexible": true,
+    "car": null,
+    "habit_score": 5.0,
+    "force_drive_alone": false,
+    "outbound_earliest_time_min": null,
+    "outbound_latest_time_min": null,
+    "return_earliest_time_min": null,
+    "return_latest_time_min": null
+   },
+   {
+    "name": "Davide",
+    "location": {
+     "name": "Castello di Formigine",
+     "latitude": 44.57527,
+     "longitude": 10.84608,
+     "target_arrival_time_min": null
+    },
+    "home_location": {
+     "name": "Castello di Formigine",
+     "latitude": 44.57527,
+     "longitude": 10.84608,
+     "target_arrival_time_min": null
+    },
+    "pickup_location": null,
+    "pickup_mode": "home",
+    "pickup_flexible": true,
+    "car": {
+     "fuel_type": "diesel",
+     "consumption_l_per_100km": 4.9,
+     "total_seats": 5,
+     "vehicle_type": "car"
+    },
+    "habit_score": 3.0,
+    "force_drive_alone": false,
+    "outbound_earliest_time_min": null,
+    "outbound_latest_time_min": null,
+    "return_earliest_time_min": null,
+    "return_latest_time_min": null
+   }
+  ],
+  "destination": {
+   "name": "Link, Bologna",
+   "latitude": 44.51243,
+   "longitude": 11.41544,
+   "target_arrival_time_min": 1350
+  },
+  "best_result": {
+   "driver_set_name": "Balanced + Meetup Pooling",
+   "fitness": 4.619378301091984,
+   "total_distance_km": 171.62990000000002,
+   "total_cost_eur": 23.4305724635,
+   "plan_preference_used": "efficiency",
+   "plan_variant": "meetup",
+   "meetup_total_self_transfer_km": 1.8895911322421743,
+   "meetup_instructions": [
+    "Luca moves to Autostazione, Modena before pickup (1.0 km).",
+    "Elena moves to Autostazione, Modena before pickup (0.9 km)."
+   ],
+   "meetup_pickup_locations": {
+    "4": {
+     "name": "Autostazione, Modena",
+     "latitude": 44.65088,
+     "longitude": 10.91927
+    },
+    "5": {
+     "name": "Autostazione, Modena",
+     "latitude": 44.65088,
+     "longitude": 10.91927
+    }
+   },
+   "return_total_distance_km": 0.0,
+   "return_total_cost_eur": 0.0,
+   "max_route_distance_km": 109.05850000000001,
+   "route_distance_spread_km": 46.48710000000001,
+   "max_route_duration_min": 117.10166666666666,
+   "route_duration_spread_min": 46.523333333333326,
+   "max_detour_ratio": 1.666172669439491,
+   "longest_ride_min": 117.10166666666666,
+   "plan_cost": 192.43532446557552,
+   "assignments": [
+    {
+     "driver_index": 0,
+     "passenger_indices": [
+      1,
+      2,
+      3
+     ],
+     "route_nodes": [
+      "Piazza Prampolini, Reggio Emilia",
+      "📍 Pick up Chiara (Stazione, Reggio Emilia)",
+      "📍 Pick up Marco (Piazza Carducci, Rio Saliceto)",
+      "📍 Pick up Sofia (Piazza dei Martiri, Carpi)",
+      "🏁 Link, Bologna"
+     ],
+     "route_distance_km": 109.05850000000001,
+     "route_cost_eur": 13.9853254385,
+     "cost_per_person_eur": 3.496331359625,
+     "route_duration_min": 117.10166666666666,
+     "fuel_cost_eur": 8.7553254385,
+     "toll_cost_eur": 5.23,
+     "outbound_departure_time": "20:33",
+     "destination_arrival_time": "22:30",
+     "return_departure_time": null,
+     "pickup_schedule": [
+      "20:38 Chiara",
+      "21:15 Marco",
+      "21:32 Sofia"
+     ],
+     "ride_minutes": [
+      117.10166666666666,
+      109.07,
+      72.09,
+      55.224999999999994
+     ],
+     "time_window_violation_min": 0.0
+    },
+    {
+     "driver_index": 6,
+     "passenger_indices": [
+      4,
+      5
+     ],
+     "route_nodes": [
+      "Castello di Formigine",
+      "📍 Pick up Luca (Autostazione, Modena)",
+      "📍 Pick up Elena (Autostazione, Modena)",
+      "🏁 Link, Bologna"
+     ],
+     "route_distance_km": 62.5714,
+     "route_cost_eur": 9.445247025,
+     "cost_per_person_eur": 3.1484156750000003,
+     "route_duration_min": 70.57833333333333,
+     "fuel_cost_eur": 6.515247025000001,
+     "toll_cost_eur": 2.93,
+     "outbound_departure_time": "21:19",
+     "destination_arrival_time": "22:30",
+     "return_departure_time": null,
+     "pickup_schedule": [
+      "21:35 Luca",
+      "21:38 Elena"
+     ],
+     "ride_minutes": [
+      70.57833333333333,
+      51.391666666666666,
+      48.391666666666666
+     ],
+     "time_window_violation_min": 0.0
+    }
+   ],
+   "total_time_window_violation_min": 0.0,
+   "return_total_time_window_violation_min": 0.0,
+   "solver_used": "optimal",
+   "return_assignments": [],
+   "unassigned_passenger_indices": []
+  },
+  "trip_results": [
+   {
+    "driver_set_name": "Balanced",
+    "fitness": 4.617967695760374,
+    "total_distance_km": 174.95280000000002,
+    "total_cost_eur": 23.756569426,
+    "plan_preference_used": "efficiency",
+    "plan_variant": "direct",
+    "meetup_total_self_transfer_km": 0.0,
+    "meetup_instructions": [],
+    "meetup_pickup_locations": {},
+    "return_total_distance_km": 0.0,
+    "return_total_cost_eur": 0.0,
+    "max_route_distance_km": 109.05850000000001,
+    "route_distance_spread_km": 43.16420000000001,
+    "max_route_duration_min": 117.10166666666666,
+    "route_duration_spread_min": 43.709999999999994,
+    "max_detour_ratio": 1.666172669439491,
+    "longest_ride_min": 117.10166666666666,
+    "plan_cost": 193.86863333333335,
+    "assignments": [
+     {
+      "driver_index": 0,
+      "passenger_indices": [
+       1,
+       2,
+       3
+      ],
+      "route_nodes": [
+       "Piazza Prampolini, Reggio Emilia",
+       "📍 Pick up Chiara (Stazione, Reggio Emilia)",
+       "📍 Pick up Marco (Piazza Carducci, Rio Saliceto)",
+       "📍 Pick up Sofia (Piazza dei Martiri, Carpi)",
+       "🏁 Link, Bologna"
+      ],
+      "route_distance_km": 109.05850000000001,
+      "route_cost_eur": 13.9853254385,
+      "cost_per_person_eur": 3.496331359625,
+      "route_duration_min": 117.10166666666666,
+      "fuel_cost_eur": 8.7553254385,
+      "toll_cost_eur": 5.23,
+      "outbound_departure_time": "20:33",
+      "destination_arrival_time": "22:30",
+      "return_departure_time": null,
+      "pickup_schedule": [
+       "20:38 Chiara",
+       "21:15 Marco",
+       "21:32 Sofia"
+      ],
+      "ride_minutes": [
+       117.10166666666666,
+       109.07,
+       72.09,
+       55.224999999999994
+      ],
+      "time_window_violation_min": 0.0
+     },
+     {
+      "driver_index": 6,
+      "passenger_indices": [
+       4,
+       5
+      ],
+      "route_nodes": [
+       "Castello di Formigine",
+       "📍 Pick up Luca (Parco Ferrari, Modena)",
+       "📍 Pick up Elena (Stazione, Modena)",
+       "🏁 Link, Bologna"
+      ],
+      "route_distance_km": 65.8943,
+      "route_cost_eur": 9.7712439875,
+      "cost_per_person_eur": 3.2570813291666667,
+      "route_duration_min": 73.39166666666667,
+      "fuel_cost_eur": 6.861243987500001,
+      "toll_cost_eur": 2.91,
+      "outbound_departure_time": "21:17",
+      "destination_arrival_time": "22:30",
+      "return_departure_time": null,
+      "pickup_schedule": [
+       "21:31 Luca",
+       "21:40 Elena"
+      ],
+      "ride_minutes": [
+       73.39166666666667,
+       55.92666666666666,
+       47.69333333333333
+      ],
+      "time_window_violation_min": 0.0
+     }
+    ],
+    "total_time_window_violation_min": 0.0,
+    "return_total_time_window_violation_min": 0.0,
+    "solver_used": "optimal",
+    "return_assignments": [],
+    "unassigned_passenger_indices": []
+   },
+   {
+    "driver_set_name": "Best Score",
+    "fitness": 4.569374135830839,
+    "total_distance_km": 193.6771,
+    "total_cost_eur": 22.8796497108,
+    "plan_preference_used": "efficiency",
+    "plan_variant": "direct",
+    "meetup_total_self_transfer_km": 0.0,
+    "meetup_instructions": [],
+    "meetup_pickup_locations": {},
+    "return_total_distance_km": 0.0,
+    "return_total_cost_eur": 0.0,
+    "max_route_distance_km": 107.80680000000001,
+    "route_distance_spread_km": 21.93650000000001,
+    "max_route_duration_min": 121.765,
+    "route_duration_spread_min": 43.618333333333325,
+    "max_detour_ratio": 1.6626846640926431,
+    "longest_ride_min": 121.765,
+    "plan_cost": 217.25626666666668,
+    "assignments": [
+     {
+      "driver_index": 0,
+      "passenger_indices": [
+       1,
+       6,
+       4,
+       5
+      ],
+      "route_nodes": [
+       "Piazza Prampolini, Reggio Emilia",
+       "📍 Pick up Chiara (Stazione, Reggio Emilia)",
+       "📍 Pick up Davide (Castello di Formigine)",
+       "📍 Pick up Luca (Parco Ferrari, Modena)",
+       "📍 Pick up Elena (Stazione, Modena)",
+       "🏁 Link, Bologna"
+      ],
+      "route_distance_km": 107.80680000000001,
+      "route_cost_eur": 13.8148377108,
+      "cost_per_person_eur": 2.7629675421599997,
+      "route_duration_min": 121.765,
+      "fuel_cost_eur": 8.654837710799999,
+      "toll_cost_eur": 5.16,
+      "outbound_departure_time": "20:28",
+      "destination_arrival_time": "22:30",
+      "return_departure_time": null,
+      "pickup_schedule": [
+       "20:33 Chiara",
+       "21:13 Davide",
+       "21:31 Luca",
+       "21:39 Elena"
+      ],
+      "ride_minutes": [
+       121.765,
+       113.73333333333333,
+       73.39166666666667,
+       55.92666666666666,
+       47.69333333333333
+      ],
+      "time_window_violation_min": 0.0
+     },
+     {
+      "driver_index": 3,
+      "passenger_indices": [
+       2
+      ],
+      "route_nodes": [
+       "Piazza dei Martiri, Carpi",
+       "📍 Pick up Marco (Piazza Carducci, Rio Saliceto)",
+       "🏁 Link, Bologna"
+      ],
+      "route_distance_km": 85.8703,
+      "route_cost_eur": 9.064812,
+      "cost_per_person_eur": 4.532406,
+      "route_duration_min": 78.14666666666668,
+      "fuel_cost_eur": 3.434812,
+      "toll_cost_eur": 5.63,
+      "outbound_departure_time": "21:12",
+      "destination_arrival_time": "22:30",
+      "return_departure_time": null,
+      "pickup_schedule": [
+       "21:25 Marco"
+      ],
+      "ride_minutes": [
+       78.14666666666668,
+       62.363333333333344
+      ],
+      "time_window_violation_min": 0.0
+     }
+    ],
+    "total_time_window_violation_min": 0.0,
+    "return_total_time_window_violation_min": 0.0,
+    "solver_used": "optimal",
+    "return_assignments": [],
+    "unassigned_passenger_indices": []
+   },
+   {
+    "driver_set_name": "Detour-Aware",
+    "fitness": 3.5161081408578765,
+    "total_distance_km": 232.8927,
+    "total_cost_eur": 31.7591009836,
+    "plan_preference_used": "efficiency",
+    "plan_variant": "direct",
+    "meetup_total_self_transfer_km": 0.0,
+    "meetup_instructions": [],
+    "meetup_pickup_locations": {},
+    "return_total_distance_km": 0.0,
+    "return_total_cost_eur": 0.0,
+    "max_route_distance_km": 85.8703,
+    "route_distance_spread_km": 19.976,
+    "max_route_duration_min": 78.14666666666668,
+    "route_duration_spread_min": 11.316666666666677,
+    "max_detour_ratio": 1.6626846640926431,
+    "longest_ride_min": 78.14666666666668,
+    "plan_cost": 247.8927,
+    "assignments": [
+     {
+      "driver_index": 0,
+      "passenger_indices": [
+       1
+      ],
+      "route_nodes": [
+       "Piazza Prampolini, Reggio Emilia",
+       "📍 Pick up Chiara (Stazione, Reggio Emilia)",
+       "🏁 Link, Bologna"
+      ],
+      "route_distance_km": 81.1281,
+      "route_cost_eur": 12.9230449961,
+      "cost_per_person_eur": 6.46152249805,
+      "route_duration_min": 66.83,
+      "fuel_cost_eur": 6.5130449961,
+      "toll_cost_eur": 6.41,
+      "outbound_departure_time": "21:23",
+      "destination_arrival_time": "22:30",
+      "return_departure_time": null,
+      "pickup_schedule": [
+       "21:28 Chiara"
+      ],
+      "ride_minutes": [
+       66.83,
+       58.79833333333333
+      ],
+      "time_window_violation_min": 0.0
+     },
+     {
+      "driver_index": 3,
+      "passenger_indices": [
+       2
+      ],
+      "route_nodes": [
+       "Piazza dei Martiri, Carpi",
+       "📍 Pick up Marco (Piazza Carducci, Rio Saliceto)",
+       "🏁 Link, Bologna"
+      ],
+      "route_distance_km": 85.8703,
+      "route_cost_eur": 9.064812,
+      "cost_per_person_eur": 4.532406,
+      "route_duration_min": 78.14666666666668,
+      "fuel_cost_eur": 3.434812,
+      "toll_cost_eur": 5.63,
+      "outbound_departure_time": "21:12",
+      "destination_arrival_time": "22:30",
+      "return_departure_time": null,
+      "pickup_schedule": [
+       "21:25 Marco"
+      ],
+      "ride_minutes": [
+       78.14666666666668,
+       62.363333333333344
+      ],
+      "time_window_violation_min": 0.0
+     },
+     {
+      "driver_index": 6,
+      "passenger_indices": [
+       4,
+       5
+      ],
+      "route_nodes": [
+       "Castello di Formigine",
+       "📍 Pick up Luca (Parco Ferrari, Modena)",
+       "📍 Pick up Elena (Stazione, Modena)",
+       "🏁 Link, Bologna"
+      ],
+      "route_distance_km": 65.8943,
+      "route_cost_eur": 9.7712439875,
+      "cost_per_person_eur": 3.2570813291666667,
+      "route_duration_min": 73.39166666666667,
+      "fuel_cost_eur": 6.861243987500001,
+      "toll_cost_eur": 2.91,
+      "outbound_departure_time": "21:17",
+      "destination_arrival_time": "22:30",
+      "return_departure_time": null,
+      "pickup_schedule": [
+       "21:31 Luca",
+       "21:40 Elena"
+      ],
+      "ride_minutes": [
+       73.39166666666667,
+       55.92666666666666,
+       47.69333333333333
+      ],
+      "time_window_violation_min": 0.0
+     }
+    ],
+    "total_time_window_violation_min": 0.0,
+    "return_total_time_window_violation_min": 0.0,
+    "solver_used": "optimal",
+    "return_assignments": [],
+    "unassigned_passenger_indices": []
+   },
+   {
+    "driver_set_name": "Balanced + Meetup Pooling",
+    "fitness": 4.619378301091984,
+    "total_distance_km": 171.62990000000002,
+    "total_cost_eur": 23.4305724635,
+    "plan_preference_used": "efficiency",
+    "plan_variant": "meetup",
+    "meetup_total_self_transfer_km": 1.8895911322421743,
+    "meetup_instructions": [
+     "Luca moves to Autostazione, Modena before pickup (1.0 km).",
+     "Elena moves to Autostazione, Modena before pickup (0.9 km)."
+    ],
+    "meetup_pickup_locations": {
+     "4": {
+      "name": "Autostazione, Modena",
+      "latitude": 44.65088,
+      "longitude": 10.91927
+     },
+     "5": {
+      "name": "Autostazione, Modena",
+      "latitude": 44.65088,
+      "longitude": 10.91927
+     }
+    },
+    "return_total_distance_km": 0.0,
+    "return_total_cost_eur": 0.0,
+    "max_route_distance_km": 109.05850000000001,
+    "route_distance_spread_km": 46.48710000000001,
+    "max_route_duration_min": 117.10166666666666,
+    "route_duration_spread_min": 46.523333333333326,
+    "max_detour_ratio": 1.666172669439491,
+    "longest_ride_min": 117.10166666666666,
+    "plan_cost": 192.43532446557552,
+    "assignments": [
+     {
+      "driver_index": 0,
+      "passenger_indices": [
+       1,
+       2,
+       3
+      ],
+      "route_nodes": [
+       "Piazza Prampolini, Reggio Emilia",
+       "📍 Pick up Chiara (Stazione, Reggio Emilia)",
+       "📍 Pick up Marco (Piazza Carducci, Rio Saliceto)",
+       "📍 Pick up Sofia (Piazza dei Martiri, Carpi)",
+       "🏁 Link, Bologna"
+      ],
+      "route_distance_km": 109.05850000000001,
+      "route_cost_eur": 13.9853254385,
+      "cost_per_person_eur": 3.496331359625,
+      "route_duration_min": 117.10166666666666,
+      "fuel_cost_eur": 8.7553254385,
+      "toll_cost_eur": 5.23,
+      "outbound_departure_time": "20:33",
+      "destination_arrival_time": "22:30",
+      "return_departure_time": null,
+      "pickup_schedule": [
+       "20:38 Chiara",
+       "21:15 Marco",
+       "21:32 Sofia"
+      ],
+      "ride_minutes": [
+       117.10166666666666,
+       109.07,
+       72.09,
+       55.224999999999994
+      ],
+      "time_window_violation_min": 0.0
+     },
+     {
+      "driver_index": 6,
+      "passenger_indices": [
+       4,
+       5
+      ],
+      "route_nodes": [
+       "Castello di Formigine",
+       "📍 Pick up Luca (Autostazione, Modena)",
+       "📍 Pick up Elena (Autostazione, Modena)",
+       "🏁 Link, Bologna"
+      ],
+      "route_distance_km": 62.5714,
+      "route_cost_eur": 9.445247025,
+      "cost_per_person_eur": 3.1484156750000003,
+      "route_duration_min": 70.57833333333333,
+      "fuel_cost_eur": 6.515247025000001,
+      "toll_cost_eur": 2.93,
+      "outbound_departure_time": "21:19",
+      "destination_arrival_time": "22:30",
+      "return_departure_time": null,
+      "pickup_schedule": [
+       "21:35 Luca",
+       "21:38 Elena"
+      ],
+      "ride_minutes": [
+       70.57833333333333,
+       51.391666666666666,
+       48.391666666666666
+      ],
+      "time_window_violation_min": 0.0
+     }
+    ],
+    "total_time_window_violation_min": 0.0,
+    "return_total_time_window_violation_min": 0.0,
+    "solver_used": "optimal",
+    "return_assignments": [],
+    "unassigned_passenger_indices": []
+   }
+  ],
+  "best_result_reasons": [
+   "Best balance of total km, time spent in the car and number of cars.",
+   "It also gives the shortest total driving distance among the tested driver sets.",
+   "It uses the minimum number of active cars needed to seat the selected group.",
+   "It satisfies the saved participant time preferences without any timing violations.",
+   "It is the strongest meetup-pooling option, with about 1.9 km of passenger self-transfer."
+  ],
+  "plan_preference": "efficiency",
+  "fuel_prices": {
+   "gasoline": 1.867,
+   "diesel": 2.125,
+   "lpg": 0.845,
+   "methane": 2.144,
+   "hybrid": 1.867,
+   "electric": 0.23
+  },
+  "impact": {
+   "baseline_km": 481.3,
+   "plan_km": 171.6,
+   "km_saved": 309.7,
+   "cost_saved_eur": 61.54,
+   "co2_saved_kg": 37.2,
+   "cars_saved": 5
+  },
+  "roads_estimated": false
+ },
+ "food_stop": {
+  "signature": [
+   [
+    0,
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   [
+    6,
+    [
+     4,
+     5
+    ]
+   ]
+  ],
+  "driver_set_name": "Balanced + Meetup Pooling",
+  "kind": "kebab",
+  "minutes": 30,
+  "name": "Mia Pizza & Kebab",
+  "latitude": 44.5087,
+  "longitude": 11.3781,
+  "opening_hours": null,
+  "cars": [
+   {
+    "extra_km": 0.589100000000002,
+    "extra_min": 1.3583333333333343,
+    "to_destination_min": 6.795
+   },
+   {
+    "extra_km": 0.5889999999999986,
+    "extra_min": 1.3583333333333414,
+    "to_destination_min": 6.795
+   }
+  ],
+  "others": [
+   {
+    "name": "Pizza And Kebab",
+    "latitude": 44.5097,
+    "longitude": 11.398,
+    "opening_hours": null,
+    "cars": [
+     {
+      "extra_km": 0.4725999999999999,
+      "extra_min": 3.4766666666666666,
+      "to_destination_min": 4.4783333333333335
+     },
+     {
+      "extra_km": 0.4725999999999999,
+      "extra_min": 3.4766666666666666,
+      "to_destination_min": 4.4783333333333335
+     }
+    ]
+   },
+   {
+    "name": "Pizza e Kebab Shahid Imran Ali",
+    "latitude": 44.5117,
+    "longitude": 11.3502,
+    "opening_hours": "Mo-Su 11:30-24:00",
+    "cars": [
+     {
+      "extra_km": 5.022499999999994,
+      "extra_min": 9.109999999999992,
+      "to_destination_min": 12.903333333333334
+     },
+     {
+      "extra_km": 5.022500000000001,
+      "extra_min": 9.110000000000007,
+      "to_destination_min": 12.903333333333334
+     }
+    ]
+   },
+   {
+    "name": "Ponte girevole di Taranto",
+    "latitude": 44.5081,
+    "longitude": 11.3546,
+    "opening_hours": null,
+    "cars": [
+     {
+      "extra_km": 4.283999999999992,
+      "extra_min": 7.821666666666665,
+      "to_destination_min": 11.301666666666668
+     },
+     {
+      "extra_km": 4.283999999999999,
+      "extra_min": 7.821666666666665,
+      "to_destination_min": 11.301666666666668
+     }
+    ]
+   }
+  ]
+ }
 }

@@ -11,7 +11,6 @@ from typing import Any
 
 from core.logging_config import LOG_INFO, LOG_DEBUG
 from core.models import Car, Location, Participant
-from core.utils import get_sample_data
 
 from app.database import execute, fetch_one, get_setting, set_setting
 from app.geocoding import geocode_address
@@ -31,6 +30,7 @@ TRIP_PRESETS = [
 OPTIMIZATION_CACHE_VERSION = 5
 CURRENT_DATASET_CONTEXT_KEY = "current_dataset_context"
 LEGACY_GROUP_CONTEXT_KEY = "current_group_context"
+EXAMPLE_TRIP_SETTING = "example_trip"  # ids of the rows the example added
 
 
 def _serialize_driver_score(score) -> dict[str, Any]:
@@ -276,37 +276,25 @@ def build_participants_export_filename() -> str:
     return f"{slug or 'participants'}.csv"
 
 
-def load_sample_dataset() -> None:
-    """Replace current data with the bundled sample dataset."""
-    LOG_INFO("clearing existing participants and loading sample data")
-    execute("DELETE FROM participants")
-    clear_pickup_order_rules()
-    clear_ride_together_rules()
-    clear_current_dataset_context()
-    participants, destination = get_sample_data()
-    for order, participant in enumerate(participants, start=1):
-        save_participant(
-            participant_id=None,
-            name=participant.name,
-            address_text=None,
-            location_name=participant.location.name,
-            latitude=participant.location.latitude,
-            longitude=participant.location.longitude,
-            pickup_mode="home",
-            has_car=participant.can_drive,
-            fuel_type=participant.car.fuel_type if participant.car else None,
-            consumption_l_per_100km=participant.car.consumption_l_per_100km if participant.car else None,
-            total_seats=participant.car.total_seats if participant.car else None,
-            habit_score=participant.habit_score,
-            force_drive_alone=participant.force_drive_alone,
-            priority_rank=order,
-            active_in_trip=True,
-        )
-    save_destination(
-        name=destination.name,
-        latitude=destination.latitude,
-        longitude=destination.longitude,
-    )
+def is_example_trip() -> bool:
+    """Whether the current trip is the example, changed by the visitor or not."""
+    return get_setting(EXAMPLE_TRIP_SETTING, None) is not None
+
+
+def forget_example_trip() -> None:
+    """Remove what the example added next to the people, so none of it ends up in a real trip."""
+    added = get_setting(EXAMPLE_TRIP_SETTING, None)
+    if added is None:
+        return
+    for invite_id in added["trip_invites"]:
+        execute("DELETE FROM trip_responses WHERE invite_id = ?", (invite_id,))
+        execute("DELETE FROM trip_invites WHERE id = ?", (invite_id,))
+    for spot_id in added["saved_meetup_spots"]:
+        execute("DELETE FROM saved_meetup_spots WHERE id = ?", (spot_id,))
+    for destination_id in added["saved_destinations"]:
+        execute("DELETE FROM saved_destinations WHERE id = ?", (destination_id,))
+    for key in ("food_stop", "guest_plan", EXAMPLE_TRIP_SETTING):
+        set_setting(key, None)
 
 
 def resolve_location_input(

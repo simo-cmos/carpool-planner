@@ -172,6 +172,65 @@ small.muted {
     justify-items: start;
 }
 
+
+.example-tour h2,
+.example-tour > p {
+    margin-top: 0;
+}
+
+.example-tour > p {
+    max-width: 68ch;
+}
+
+.example-tour h3 {
+    margin: 26px 0 12px;
+}
+
+.example-tour form button {
+    width: 100%;
+}
+
+.meetup-notes {
+    margin: 12px 0;
+}
+
+.food-stop form > p {
+    margin: 4px 0 10px;
+}
+
+.example-steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    gap: 14px 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.example-steps li {
+    display: grid;
+    gap: 2px;
+    align-content: start;
+}
+
+.example-steps a {
+    justify-self: start;
+    font-weight: 600;
+}
+
+.example-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 18px;
+    padding: 12px 18px;
+}
+
+.example-strip p {
+    margin: 0;
+}
+
 .card {
     display: flex;
     flex-direction: column;
