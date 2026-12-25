@@ -93,7 +93,12 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(build_next_action(ready, has_plan=True)["href"], "/share")
 
     def test_home_shows_destination_sign_and_pending_replies(self) -> None:
-        self.client.post("/sample")
+        self.client.post("/destination", data={"name": "Modena Centro", "latitude": "44.6471", "longitude": "10.9252"})
+        for name in ("Ada", "Bruno"):
+            self.client.post(
+                "/participants",
+                data={"name": name, "latitude": "44.6", "longitude": "10.8", "has_car": "true", "fuel_type": "gasoline", "total_seats": "4"},
+            )
         home = self.client.get("/").text
         self.assertIn('id="home-sign"', home)
         self.assertIn("Modena Centro", home)
@@ -1571,10 +1576,10 @@ class WebAppTests(unittest.TestCase):
         self.assertIn('data-solver="optimal" data-uses=""', html)
 
     def test_optimization_infers_missing_pickup_timeline(self) -> None:
-        from app.services import clear_all_data, load_sample_dataset
+        from app.services import clear_all_data, load_example_trip
 
         clear_all_data()
-        load_sample_dataset()
+        load_example_trip()
         optimization = run_optimization()
         for trip in optimization["trip_results"]:
             for assignment in trip.assignments:
@@ -2370,8 +2375,11 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(best.solver_used, "optimal")
         balanced = optimization["trip_results"][0]
         self.assertEqual(balanced.driver_set_name, "Balanced")
-        self.assertAlmostEqual(balanced.plan_cost, min(trip.plan_cost for trip in optimization["trip_results"]), places=4)
-        shortest = min(trip.total_distance_km for trip in optimization["trip_results"])
+        # The example also has a meetup plan, which may beat every plan with pickups at home.
+        direct = [trip for trip in optimization["trip_results"] if trip.plan_variant == "direct"]
+        self.assertAlmostEqual(balanced.plan_cost, min(trip.plan_cost for trip in direct), places=4)
+        self.assertAlmostEqual(best.plan_cost, min(trip.plan_cost for trip in optimization["trip_results"]), places=4)
+        shortest = min(trip.total_distance_km for trip in direct)
         fewest = next((t for t in optimization["trip_results"] if t.driver_set_name == "Fewest km"), balanced)
         self.assertAlmostEqual(fewest.total_distance_km, shortest, places=4)
 
@@ -2693,9 +2701,9 @@ class WebAppTests(unittest.TestCase):
 
     def test_messages_to_send_follow_the_page_language(self) -> None:
         """The organizer's friends read these, so they cannot stay English."""
-        from app.services import load_sample_dataset
+        from app.services import load_example_trip
 
-        load_sample_dataset()
+        load_example_trip()
         self.client.post("/optimization")
         self.client.cookies.set("dmproject_lang", "it")
         page = self.client.get("/share").text

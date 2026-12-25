@@ -16,6 +16,9 @@ visitor a separate trip and deletes it a fixed time after its last change. It is
 - **Guest links** contain the trip they belong to. A link stops working when its trip is
   deleted, and an imported backup gets new links.
 
+- **New visitors** start with their own copy of the example trip, already planned. An example
+  nobody changed is deleted after an hour.
+
 ## Settings
 
 | Variable | Meaning | Default |

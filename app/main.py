@@ -124,7 +124,10 @@ from app.services import (
     list_trip_responses,
     set_trip_invite_open,
     list_trip_history,
-    load_sample_dataset,
+    example_guest,
+    is_example_trip,
+    leave_example_trip,
+    load_example_trip,
     load_invite_session_into_workspace,
     mark_current_dataset_context_customized,
     resolve_location_input,
@@ -174,10 +177,11 @@ FLASH_MESSAGES = {
     "food-stop-removed": "Food stop removed.",
     "guest-plan-shared": "Guests can now see their ride.",
     "guest-plan-hidden": "Guests no longer see the plan.",
+    "own-trip-started": "Your own trip is ready. Start with where you are going.",
     "workspace-imported": "Trip file opened. Your previous trip was saved first.",
 }
 LANGUAGE_COOKIE_NAME = "dmproject_lang"
-STATIC_ASSET_VERSION = "20261225-food9"
+STATIC_ASSET_VERSION = "20261225-example1"
 FOOD_STOP_VOTE_OPTIONS = {
     "mcdonalds": "🍟 McDonald's",
     "burger_king": "🍔 Burger King",
@@ -219,6 +223,7 @@ SCROLL_TARGET_TABS = {
     "map-panel": None,
     "driver-selection-section": "results",
     "optimization-results-section": "results",
+    "food-stop": "results",
     "planner-return-planning": "rules",
     "planner-pickup-rules": "rules",
     "planner-ride-together-rules": "rules",
@@ -804,7 +809,16 @@ def build_context(request: Request, **extra: object) -> dict[str, object]:
         max(int(invite.get("response_count") or 0) - int(invite.get("imported_count") or 0), 0)
         for invite in trip_invites
     )
+    example = None
+    if is_example_trip():
+        reply = example_guest() if active_page == "home" else None
+        invite = get_trip_invite(int(reply["invite_id"])) if reply else None
+        example = {
+            "guest": reply["name"] if invite else None,
+            "guest_url": f"/invite/{invite['token']}/preview?response_token={quote(reply['response_token'])}" if invite else None,
+        }
     return {
+        "example": example,
         "participants": participants,
         "active_participants": active_participants,
         "destination": destination,
@@ -1763,17 +1777,25 @@ def remove_meetup_spot(request: Request, spot_id: int):
 
 @app.post("/sample")
 def sample_data(request: Request):
-    """Load the bundled sample dataset."""
-    LOG_INFO("loading sample dataset")
-    load_sample_dataset()
-    LOG_INFO("sample dataset loaded")
-    return _redirect_to_page(request, page="plan", scroll="participants-panel")
+    """Open the example trip, which is already planned."""
+    load_example_trip()
+    return _redirect_to_page(request, page="home")
+
+
+@app.post("/example/leave")
+def start_own_trip(request: Request):
+    """Put the example away and start an empty trip."""
+    if is_example_trip():
+        leave_example_trip()
+    return _redirect_to_page(request, page="plan", flash="own-trip-started", scroll="destination-panel")
 
 
 @app.post("/reset")
 def reset_data(request: Request):
     """Clear the local app state."""
     LOG_INFO("resetting all data")
+    if is_example_trip():
+        leave_example_trip()
     clear_all_data()
     return _redirect_to_page(request, page="plan")
 

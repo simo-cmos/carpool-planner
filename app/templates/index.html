@@ -50,6 +50,13 @@
         {% if error %}<section class="banner error">{{ error }}</section>{% endif %}
         {% if success %}<section class="banner success">{{ success }}</section>{% endif %}
 
+        {% if example and not is_home %}
+        <section class="panel example-strip">
+            <p><strong>{{ t("Example trip") }}.</strong> {{ t("This is your own copy, so change anything you like.") }}</p>
+            <form method="post" action="/example/leave"><button type="submit">{{ t("Create your own plan") }}</button></form>
+        </section>
+        {% endif %}
+        {% if not (example and is_home) %}
         <details class="panel guide" id="page-guide" open>
             <summary>{{ t("How this page works") }}</summary>
             <ul>
@@ -77,13 +84,14 @@
             </ul>
             <p class="muted">{{ t("The blue i in the top bar turns these hints on and off.") }}</p>
         </details>
+        {% endif %}
 
         {% if is_home %}
         <section class="sign sign-hero" id="home-sign">
             {% if destination %}
             <div class="sign-body">
                 <h1>{{ destination.name }}</h1>
-                <p>{% if current_dataset %}{{ current_dataset.dataset_name }}{% else %}{{ t("Current trip") }}{% endif %}{% if destination.trip_date %} · {{ day(destination.trip_date) }}{% endif %}{% if destination.target_arrival_time %} · {{ t("arrive") }} {{ destination.target_arrival_time }}{% endif %}</p>
+                <p>{% if current_dataset %}{{ current_dataset.dataset_name }}{% elif example %}{{ t("Example trip") }}{% else %}{{ t("Current trip") }}{% endif %}{% if destination.trip_date %} · {{ day(destination.trip_date) }}{% endif %}{% if destination.target_arrival_time %} · {{ t("arrive") }} {{ destination.target_arrival_time }}{% endif %}</p>
             </div>
             <span class="sign-arrow" aria-hidden="true">➚</span>
             {% else %}
@@ -106,6 +114,29 @@
                 {% endif %}
             </div>
         </section>
+        {% if example %}
+        <section class="panel example-tour">
+            <h2>{{ t("A night out, already planned") }}</h2>
+            <p>{{ t("Seven friends from five towns around Modena want to reach Link, a club in Bologna, with a kebab on the way. The planner picked the drivers and the one meetup spot worth using. This is your own copy, so change anything you like.") }}</p>
+            <div class="inline-actions">
+                {% if optimization %}
+                <a class="button-link button-big" href="/plan?scroll=optimization-results-section">{{ t("See the plan") }}</a>
+                {% else %}
+                <form method="post" action="/optimization"><button type="submit" class="button-big">{{ t("Run the plan again") }}</button></form>
+                {% endif %}
+                <form method="post" action="/example/leave"><button type="submit" class="secondary button-big">{{ t("Create your own plan") }}</button></form>
+            </div>
+            <h3>{{ t("Things to try") }}</h3>
+            <ul class="example-steps">
+                <li><a href="/plan?scroll=participants-panel">{{ t("Change who comes") }}</a><span class="muted">{{ t("Leave someone out or take away a car, then run the plan again.") }}</span></li>
+                <li><a href="/plan?scroll=destination-panel">{{ t("Go somewhere else") }}</a><span class="muted">{{ t("Three more places in Bologna are saved. Try another arrival time too.") }}</span></li>
+                <li><a href="/plan?scroll=food-stop">{{ t("Swap the kebab") }}</a><span class="muted">{{ t("Try pizza or KFC and see how much earlier everyone has to leave.") }}</span></li>
+                <li><a href="/settings?scroll=advanced-settings-panel">{{ t("Change how it plans") }}</a><span class="muted">{{ t("Pick another method, or how far people may go to a meetup spot.") }}</span></li>
+                {% if example.guest_url %}<li><a href="{{ example.guest_url }}" target="_blank" rel="noopener">{{ t("Look at it as a guest") }}</a><span class="muted">{{ t("Open {name}'s page: who drives, where to wait, and when.", name=example.guest) }}</span></li>{% endif %}
+                <li><a href="/share">{{ t("Share it") }}</a><span class="muted">{{ t("A message for every driver, and an invite link you can open on your phone.") }}</span></li>
+            </ul>
+        </section>
+        {% else %}
         <section class="panel home-action">
             {% if next_action.method == 'post' %}
             <form method="post" action="{{ next_action.href }}"><button type="submit" class="button-big">{{ t(next_action.label) }}</button></form>
@@ -114,6 +145,7 @@
             {% endif %}
             {% if not onboarding.has_destination and not onboarding.has_participants %}
             <a href="/trips">{{ t("Or open a trip file you saved earlier") }}</a>
+            <form method="post" action="/sample"><button type="submit" class="secondary">{{ t("Look at the example trip") }}</button></form>
             {% endif %}
             {% if not onboarding_complete %}
             <div class="checklist">
@@ -124,6 +156,7 @@
             </div>
             {% endif %}
         </section>
+        {% endif %}
         {% if trip_history %}
         <section class="panel">
             <div class="panel-head"><h2>{{ t("Recent trips") }}</h2><a href="/trips">{{ t("All trips") }}</a></div>
@@ -444,7 +477,7 @@
                                     </form>
                                     {% if field_errors.destination %}<p class="field-error">{{ field_errors.destination }}</p>{% endif %}
                                     <div class="inline-actions">
-                                        <form method="post" action="/sample"><button type="submit">{{ t("Load sample data") }}</button></form>
+                                        <form method="post" action="/sample"><button class="secondary" type="submit">{{ t("Look at the example trip") }}</button></form>
                                         <form method="post" action="/reset"><button class="secondary" type="submit" data-confirm="{{ t('Reset the current trip? Saved crews, favorites and past trips stay.') }}">{{ t("Reset current trip") }}</button></form>
                                     </div>
                                 </div>
@@ -676,7 +709,7 @@
                             </div>
                             {% set trip = optimization.best_result %}
                             {% if trip.meetup_instructions %}
-                            <div class="muted">
+                            <div class="muted meetup-notes">
                                 {% for instruction in trip.meetup_instructions %}
                                 <div>{{ instruction }}</div>
                                 {% endfor %}
@@ -695,6 +728,14 @@
                                     {% for other in trip.food_stop.others %}<button type="submit" class="secondary" name="position" value="{{ loop.index0 }}">{{ other.name }} <small>+{{ '%.0f'|format(other.extra_min) }} min</small></button>{% endfor %}
                                 </form>
                                 {% endif %}
+                                <form method="post" action="/food-stop">
+                                    {% if food_votes %}<p class="muted">{{ t("Guest votes") }}: {% for vote, count in food_votes %}{{ t(food_kinds[vote]) if vote in food_kinds else t("No stop, drive straight") }} {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+                                    <div class="food-stop-fields">
+                                        <label><span>{{ t("What to eat") }}</span><select name="kind">{% for kind, label in food_kinds.items() %}<option value="{{ kind }}"{% if kind == trip.food_stop.kind %} selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select></label>
+                                        <label><span>{{ t("Time there") }}</span><select name="minutes">{% for minutes in food_stop_minutes %}<option value="{{ minutes }}"{% if minutes == trip.food_stop.minutes %} selected{% endif %}>{{ minutes }} min</option>{% endfor %}</select></label>
+                                        <button type="submit" class="secondary">{{ t("Find the best place") }}</button>
+                                    </div>
+                                </form>
                                 <form method="post" action="/food-stop/remove"><button type="submit" class="secondary">{{ t("Remove the food stop") }}</button></form>
                             </div>
                             {% else %}
@@ -759,7 +800,7 @@
                                 </div>
                             </details>
                             {% if trip.meetup_instructions %}
-                            <div class="muted">
+                            <div class="muted meetup-notes">
                                 {% for instruction in trip.meetup_instructions %}
                                 <div>{{ instruction }}</div>
                                 {% endfor %}
@@ -1034,7 +1075,7 @@
                     <label><span>{{ t("Max meetup self-transfer (km)") }}</span><input name="max_meetup_self_transfer_km" type="number" step="any" min="0" value="{{ settings.optimization.max_meetup_self_transfer_km }}"></label>
                     <label class="checkbox"><input name="allow_meetup_pooling" type="checkbox" value="true" {% if settings.optimization.allow_meetup_pooling %}checked{% endif %}><span>{{ t("Suggest meetup pooling plan for flexible passengers") }}</span></label>
                     {% if not hosted %}<label class="checkbox"><input name="notifications_enabled" type="checkbox" value="true" {% if settings.notifications.enabled %}checked{% endif %}><span>{{ t("Desktop notifications for guest visits and submissions") }}</span></label>{% endif %}
-                    <details class="advanced-fields" id="advanced-settings-panel">
+                    <details class="advanced-fields" id="advanced-settings-panel"{% if scroll_target == 'advanced-settings-panel' %} open{% endif %}>
                         <summary>{{ t("Advanced optimizer") }}<span class="ant-trail" aria-hidden="true"><svg class="pic"><use href="#pic-ant"/></svg><svg class="pic"><use href="#pic-ant"/></svg><svg class="pic"><use href="#pic-ant"/></svg></span></summary>
                         <div class="advanced-grid">
                             <label><span>{{ t("Algorithm") }}</span>

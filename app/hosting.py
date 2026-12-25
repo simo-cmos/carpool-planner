@@ -174,7 +174,21 @@ def open_trip(trip_id: str, *, create: bool) -> bool:
                 raise TooManyTrips
             with _using_trip(trip_id):
                 database.ensure_schema_ready()
+        _open_example(trip_id)
         return True
+
+
+def _open_example(trip_id: str) -> None:
+    """Give a new visitor the planned example trip instead of empty pages."""
+    from app.services.example import draw_example_in_background, load_example_trip  # it imports this module
+
+    with _using_trip(trip_id):
+        try:
+            load_example_trip()
+        except Exception as error:  # an empty trip still works
+            logger.warning("Example trip could not be loaded: %s", type(error).__name__)
+            return
+        draw_example_in_background()
 
 
 def record_change(trip_id: str) -> None:
