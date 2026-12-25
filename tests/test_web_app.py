@@ -1570,10 +1570,10 @@ class WebAppTests(unittest.TestCase):
 
     def test_settings_mark_what_each_method_uses(self) -> None:
         html = self.client.get("/settings").text
-        self.assertEqual(html.count("data-solver-setting"), 10)
-        self.assertIn('data-solver="ant_colony" data-uses="car_km comfort_km_per_minute num_ants num_iterations alpha beta rho"', html)
-        self.assertIn('data-solver="annealing" data-uses="car_km comfort_km_per_minute num_iterations"', html)
-        self.assertIn('data-solver="optimal" data-uses="car_km comfort_km_per_minute search_seconds"', html)
+        self.assertEqual(html.count("data-solver-setting"), 8)
+        self.assertIn('data-solver="ant_colony" data-uses="num_ants num_iterations alpha beta rho"', html)
+        self.assertIn('data-solver="annealing" data-uses="num_iterations"', html)
+        self.assertIn('data-solver="optimal" data-uses="search_seconds"', html)
 
     def _save_method(self, **fields: str) -> dict:
         form = {

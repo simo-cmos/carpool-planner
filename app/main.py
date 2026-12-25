@@ -181,7 +181,7 @@ FLASH_MESSAGES = {
     "workspace-imported": "Trip file opened. Your previous trip was saved first.",
 }
 LANGUAGE_COOKIE_NAME = "dmproject_lang"
-STATIC_ASSET_VERSION = "20261225-knobs11"
+STATIC_ASSET_VERSION = "20261225-knobs12"
 FOOD_STOP_VOTE_OPTIONS = {
     "mcdonalds": "🍟 McDonald's",
     "burger_king": "🍔 Burger King",

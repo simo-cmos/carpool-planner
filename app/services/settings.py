@@ -66,43 +66,42 @@ _LIMITS = {
     "local_search_restarts": (0, 1000, 120),
     "local_search_max_kick": (1, 20, 20),
 }
-# Every method ranks plans on the same scale, so these two always count.
-_SCALE = ("car_km", "comfort_km_per_minute")
 
 # Copy for the Settings drop-down and its hint cards. Ratings are 1-3 (meter elements).
-# "uses" names the settings a method reads; the page fades the others.
+# "uses" names the settings that only some methods read; the page shows the chosen method's.
+# car_km and comfort_km_per_minute are always shown, because every method ranks plans with them.
 SOLVER_CATALOG = {
     "optimal": {
         "name": "Best plan",
-        "uses": (*_SCALE, "search_seconds"),
+        "uses": ("search_seconds",),
         "speed": 3, "quality": 3, "consistency": 3,
         "pro": "Chooses the drivers and the routes together and finds the best plan for groups up to about 24 people.",
         "con": "For bigger groups it returns a very good plan quickly, without proof that it is the best.",
     },
     "local_search": {
         "name": "Local search",
-        "uses": (*_SCALE, "local_search_restarts", "local_search_max_kick"),
+        "uses": ("local_search_restarts", "local_search_max_kick"),
         "speed": 2, "quality": 2, "consistency": 3,
         "pro": "Fast and repeatable: the same people always get the same plan, usually the shortest one.",
         "con": "Can settle on a slightly longer plan when many rules pull against each other.",
     },
     "annealing": {
         "name": "Simulated annealing",
-        "uses": (*_SCALE, "num_iterations"),
+        "uses": ("num_iterations",),
         "speed": 2, "quality": 3, "consistency": 1,
         "pro": "Explores widely, so unusual fairness or time-window trade-offs get a fair look.",
         "con": "Results vary from run to run and it takes a few seconds on big groups.",
     },
     "ant_colony": {
         "name": "Ant colony",
-        "uses": (*_SCALE, "num_ants", "num_iterations", "alpha", "beta", "rho"),
+        "uses": ("num_ants", "num_iterations", "alpha", "beta", "rho"),
         "speed": 1, "quality": 2, "consistency": 1,
         "pro": "The original research method (Huang et al. 2019); the ants, iterations and alpha/beta/rho knobs apply here.",
         "con": "Slowest for the quality it reaches, random, and it needs tuning to beat local search.",
     },
     "exhaustive": {
         "name": "Exhaustive",
-        "uses": _SCALE,
+        "uses": (),
         "speed": 1, "quality": 3, "consistency": 3,
         "pro": "Checks every possible split, so the km are provably the shortest.",
         "con": "Only up to about 8 passengers; bigger groups silently use local search instead.",

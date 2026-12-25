@@ -1209,12 +1209,14 @@
                 card.querySelector(".solver-pick").setAttribute("aria-pressed", String(active));
                 if (active) used = card.dataset.uses.split(" ").filter(Boolean);
             });
-            // Faded, not disabled: a disabled field is not sent, and its value would be lost on save.
+            // Hidden, not disabled: a disabled field is not sent, and its value would be lost on save.
             document.querySelectorAll("[data-solver-setting]").forEach((label) => {
-                const relevant = used.includes(label.querySelector("input").name);
-                label.classList.toggle("in-use", relevant);
-                label.classList.toggle("not-in-use", !relevant);
+                const input = label.querySelector("input");
+                label.hidden = !used.includes(input.name);
+                // The browser refuses to send a form with a wrong value in a field nobody can see.
+                if (label.hidden && !input.checkValidity()) input.value = input.defaultValue;
             });
+            document.getElementById("solver-own-settings").hidden = !used.length;
         };
         solverSelect.addEventListener("change", showSolver);
         cards.forEach((card) => card.addEventListener("click", () => {

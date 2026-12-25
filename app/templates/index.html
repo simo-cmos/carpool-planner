@@ -1085,16 +1085,6 @@
                                     {% endfor %}
                                 </select>
                             </label>
-                            <label data-solver-setting><span>{{ t("Cost of a car (km)") }}</span><input name="car_km" type="number" min="0" max="200" step="any" value="{{ settings.optimization.car_km }}"><small class="muted">{{ t("Higher: fewer cars.") }}</small></label>
-                            <label data-solver-setting><span>{{ t("Cost of a long ride (km per minute)") }}</span><input name="comfort_km_per_minute" type="number" min="0" max="10" step="any" value="{{ settings.optimization.comfort_km_per_minute }}"><small class="muted">{{ t("Higher: shorter rides, more km. Only minutes beyond a fair ride count.") }}</small></label>
-                            <label data-solver-setting><span>{{ t("Search time (seconds)") }}</span><input name="search_seconds" type="number" min="0.1" max="{{ 2 if hosted else 30 }}" step="any" value="{{ settings.optimization.search_seconds }}"><small class="muted">{{ t("Only helps big groups, from about 24 people.") }}</small></label>
-                            <label data-solver-setting><span>{{ t("Restarts") }}</span><input name="local_search_restarts" type="number" min="0" max="{{ 120 if hosted else 1000 }}" value="{{ settings.optimization.local_search_restarts }}"><small class="muted">{{ t("More tries, slower.") }}</small></label>
-                            <label data-solver-setting><span>{{ t("Shake-up") }}</span><input name="local_search_max_kick" type="number" min="1" max="20" value="{{ settings.optimization.local_search_max_kick }}"><small class="muted">{{ t("Changes made at most before each new try.") }}</small></label>
-                            <label data-solver-setting><span>{{ t("Ants") }}</span><input name="num_ants" type="number" value="{{ settings.optimization.num_ants }}"></label>
-                            <label data-solver-setting><span>{{ t("Iterations") }}</span><input name="num_iterations" type="number" value="{{ settings.optimization.num_iterations }}"></label>
-                            <label data-solver-setting><span>Alpha</span><input name="alpha" type="number" step="any" value="{{ settings.optimization.alpha }}"></label>
-                            <label data-solver-setting><span>Beta</span><input name="beta" type="number" step="any" value="{{ settings.optimization.beta }}"></label>
-                            <label data-solver-setting><span>Rho</span><input name="rho" type="number" step="any" value="{{ settings.optimization.rho }}"></label>
                             <div class="solver-hints" id="solver-hints">
                                 {% for key, meta in solver_catalog.items() %}
                                 <article class="solver-hint{% if settings.optimization.algorithm == key %} active{% endif %}" data-solver="{{ key }}" data-uses="{{ meta.uses|join(' ') }}">
@@ -1109,6 +1099,22 @@
                                 </article>
                                 {% endfor %}
                             </div>
+                            <fieldset class="solver-settings" id="solver-own-settings">
+                                <legend>{{ t("Only for this method") }}</legend>
+                                <label data-solver-setting><span>{{ t("Search time (seconds)") }}</span><input name="search_seconds" type="number" min="0.1" max="{{ 2 if hosted else 30 }}" step="any" value="{{ settings.optimization.search_seconds }}"><small class="muted">{{ t("Only helps big groups, from about 24 people.") }}</small></label>
+                                <label data-solver-setting><span>{{ t("Restarts") }}</span><input name="local_search_restarts" type="number" min="0" max="{{ 120 if hosted else 1000 }}" value="{{ settings.optimization.local_search_restarts }}"><small class="muted">{{ t("More tries, slower.") }}</small></label>
+                                <label data-solver-setting><span>{{ t("Shake-up") }}</span><input name="local_search_max_kick" type="number" min="1" max="20" value="{{ settings.optimization.local_search_max_kick }}"><small class="muted">{{ t("Changes made at most before each new try.") }}</small></label>
+                                <label data-solver-setting><span>{{ t("Ants") }}</span><input name="num_ants" type="number" value="{{ settings.optimization.num_ants }}"></label>
+                                <label data-solver-setting><span>{{ t("Iterations") }}</span><input name="num_iterations" type="number" value="{{ settings.optimization.num_iterations }}"></label>
+                                <label data-solver-setting><span>Alpha</span><input name="alpha" type="number" step="any" value="{{ settings.optimization.alpha }}"></label>
+                                <label data-solver-setting><span>Beta</span><input name="beta" type="number" step="any" value="{{ settings.optimization.beta }}"></label>
+                                <label data-solver-setting><span>Rho</span><input name="rho" type="number" step="any" value="{{ settings.optimization.rho }}"></label>
+                            </fieldset>
+                            <fieldset class="solver-settings">
+                                <legend>{{ t("For every method") }}</legend>
+                                <label><span>{{ t("Cost of a car (km)") }}</span><input name="car_km" type="number" min="0" max="200" step="any" value="{{ settings.optimization.car_km }}"><small class="muted">{{ t("Higher: fewer cars.") }}</small></label>
+                                <label><span>{{ t("Cost of a long ride (km per minute)") }}</span><input name="comfort_km_per_minute" type="number" min="0" max="10" step="any" value="{{ settings.optimization.comfort_km_per_minute }}"><small class="muted">{{ t("Higher: shorter rides, more km. Only minutes beyond a fair ride count.") }}</small></label>
+                            </fieldset>
                         </div>
                     </details>
                     <button type="submit">{{ t("Save defaults") }}</button>

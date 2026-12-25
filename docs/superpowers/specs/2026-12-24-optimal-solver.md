@@ -75,7 +75,7 @@ Not measured on real roads or on the hosted server.
 
 ## Settings for each method (2026-12-25)
 
-The Settings page offers the values that change a plan, and highlights the ones a method reads.
+The Settings page offers the values that change a plan: two for every method, and only those of the chosen method.
 
 - **All methods:** the km charged per car and per minute beyond a fair ride. They do nothing when every
   ride is fair and no car can be spared, as in the example trip.

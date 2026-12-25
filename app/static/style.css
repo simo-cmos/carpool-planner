@@ -2272,10 +2272,24 @@ body.show-help :is(h2, h3, summary, p, strong)[title]::after {
     text-align: left;
 }
 
-[data-solver-setting] { transition: opacity 0.15s; }
-[data-solver-setting].not-in-use { opacity: 0.45; }
-[data-solver-setting].not-in-use:focus-within { opacity: 1; }
-[data-solver-setting].in-use input { border-color: var(--sign-green); box-shadow: inset 0 0 0 1px var(--sign-green); }
+.solver-settings {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+    gap: 14px;
+    align-items: start;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.solver-settings legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
+.solver-settings[hidden],
+.solver-settings label[hidden] { display: none; }
+@media (max-width: 720px) {
+    /* Five full cards would push the settings far below the one you tap. */
+    .solver-hint:not(.active) > :not(.solver-pick) { display: none; }
+    .solver-hint:not(.active) .solver-pick { margin: 0; }
+}
 .advanced-grid small { font-weight: 400; }
 
 .solver-bars {
