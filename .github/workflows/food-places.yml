@@ -1,0 +1,39 @@
+name: Food places
+
+# Refreshes the app's own copy of Italy's food places. Run it by hand on a branch, a few times a
+# year: it commits the new file there. The download can take a quarter of an hour.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Download Italy, from the first source that answers
+        run: |
+          for url in https://download.geofabrik.de/europe/italy-latest.osm.pbf \
+                     https://download.openstreetmap.fr/extracts/europe/italy-latest.osm.pbf \
+                     https://download.openstreetmap.fr/extracts/europe/italy.osm.pbf; do
+            curl -fsSL --max-time 1500 -o /tmp/italy.osm.pbf "$url" && echo "From $url" && exit 0
+          done
+          exit 1
+      - run: osmium tags-filter /tmp/italy.osm.pbf nwr/amenity=cafe,restaurant,fast_food nwr/highway=services -o /tmp/food.osm.pbf
+      - run: osmium export /tmp/food.osm.pbf -f geojsonseq -o /tmp/food.geojsonseq
+      - run: python scripts/build_food_places.py /tmp/food.geojsonseq
+      - name: Commit the new file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/food_places.csv.gz
+          git diff --cached --quiet || git commit -m "Refresh Italy's food places"
+          git push

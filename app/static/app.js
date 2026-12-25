@@ -567,6 +567,43 @@
         else setFoodOverlayStatus(tr("{count} food stops near the route.", { count }));
     }
 
+    // The food servers refuse many hosting providers, so the hosted site has the browser ask them.
+    async function askFoodServers({ question, servers }) {
+        for (const server of servers) {
+            try {
+                const response = await fetch(server, {
+                    method: "POST",
+                    body: new URLSearchParams({ data: question }),
+                    signal: AbortSignal.timeout(20000),
+                });
+                const answer = await response.json();
+                if (!response.ok || String(answer.remark || "").includes("error")) continue;
+                // Only what the planner reads, because the site takes small requests.
+                return answer.elements.slice(0, 4000).map(({ lat, lon, center, tags = {} }) => ({
+                    lat: center?.lat ?? lat,
+                    lon: center?.lon ?? lon,
+                    tags: Object.fromEntries(
+                        ["name", "brand", "operator", "cuisine", "opening_hours", "amenity", "highway"]
+                            .filter((key) => tags[key])
+                            .map((key) => [key, tags[key]])
+                    ),
+                }));
+            } catch (_error) {}  // busy or unreachable: try the next one
+        }
+        return null;
+    }
+
+    async function postJson(path, body, signal) {
+        const response = await fetch(path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal,
+            body: JSON.stringify(body),
+        });
+        if (!response.ok) throw new Error(`${path} failed.`);
+        return response.json();
+    }
+
     async function loadFoodOverlay() {
         if (!hasMap) return;
         foodLayer.clearLayers();
@@ -599,17 +636,19 @@
         const requestId = ++foodOverlayRequestId;
         foodOverlayAbortController = new AbortController();
         try {
-            const response = await fetch("/api/route-food", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                signal: foodOverlayAbortController.signal,
-                body: JSON.stringify({ routes, mode: foodMode.value, max_distance_km: 3.0 }),
-            });
-            if (!response.ok) throw new Error("Food overlay request failed.");
-            const payload = await response.json();
+            const signal = foodOverlayAbortController.signal;
+            const request = { routes, mode: selectedMode, max_distance_km: 3.0 };
+            let payload = await postJson("/api/route-food", request, signal);
+            let note = "";
+            if (payload.question) {
+                note = tr("Food stops work best in Italy in this demo. It is the land of food, after all.");
+                setFoodOverlayStatus(`${tr("Looking for food stops near the route…")} ${note}`);
+                const elements = await askFoodServers(payload);
+                payload = await postJson("/api/route-food", { ...request, ...(elements ? { elements } : { asked: true }) }, signal);
+            }
             if (requestId !== foodOverlayRequestId || selectedMode !== foodMode.value) return;
             if (payload.error === "unavailable") {
-                setFoodOverlayStatus(tr("Food stops are unavailable right now. Try again in a minute."));
+                setFoodOverlayStatus(note || tr("Food stops are unavailable right now. Try again in a minute."));
                 return;
             }
             foodOverlayCache.set(cacheKey, payload);
@@ -918,6 +957,23 @@
     document.querySelectorAll('form[action="/destination"], form[action="/participants"], form[action="/meetup-spots"]').forEach((form) => {
         form.addEventListener("submit", () => clearPendingSelection());
     });
+
+    const foodStopForm = document.querySelector('form[action="/food-stop"]');
+    if (foodStopForm) {
+        foodStopForm.addEventListener("submit", async (event) => {
+            if (event.defaultPrevented) return;
+            event.preventDefault();
+            const button = foodStopForm.querySelector("button[type=submit]");
+            button.disabled = true;
+            button.textContent = tr("Searching…");
+            try {
+                const asked = await postJson("/api/food-stop-question", {});
+                const elements = asked.question && await askFoodServers(asked);
+                if (elements) await postJson("/api/food-stop-question", { elements });
+            } catch (_error) {}  // the form still works, and says so if there is nothing to choose from
+            foodStopForm.submit();
+        });
+    }
 
     const workspaceTabs = Array.from(document.querySelectorAll("[role=tab][data-tab]"));
     // A map click should fill the form you are looking at.

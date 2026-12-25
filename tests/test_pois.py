@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs
 
@@ -24,10 +27,56 @@ class FoodSearchTests(unittest.TestCase):
     def setUp(self) -> None:
         pois._food_overlay_cache.clear()
         self.queries: list[str] = []
+        self._use_own_copy("")
         for name in ("wait_for_turn", "sleep"):
             waiting = patch(f"app.pois.{name}")
             waiting.start()
             self.addCleanup(waiting.stop)
+
+    def _use_own_copy(self, rows: str) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        copy = Path(folder.name) / "food.csv.gz"
+        copy.write_bytes(gzip.compress(rows.encode()))
+        chosen = patch("app.pois.FOOD_PLACES_FILE", copy)
+        chosen.start()
+        pois._own_places.cache_clear()
+        self.addCleanup(pois._own_places.cache_clear)
+        self.addCleanup(chosen.stop)
+
+    def test_own_copy_answers_without_a_food_server(self) -> None:
+        rows = [f"{44 + step / 10:.4f},11.0100,cafe,Bar {step},\n" for step in range(11)]
+        self._use_own_copy("".join(rows) + '44.5000,11.0200,pizza,"Da ""Test"", Modena",Tu-Su 18:00-23:00\n')
+        [pizza] = self._search([], "pizza")
+        self.assertEqual((pizza["name"], pizza["opening_hours"]), ('Da "Test", Modena', "Tu-Su 18:00-23:00"))
+        self.assertEqual(len(self._search([], "cafe")), 11)
+        self.assertEqual(self.queries, [])
+
+    def test_a_road_that_leaves_the_own_copy_asks_a_food_server_too(self) -> None:
+        self._use_own_copy("44.0000,11.0100,cafe,Home bar,\n")
+        abroad = _node(44.9, 11.01, amenity="cafe", name="Border bar")
+        self.assertEqual(len(self._search([abroad], "cafe")), 2)
+        self.assertEqual(len(self.queries), 1)
+        pois._food_overlay_cache.clear()
+        with patch("app.pois.urlopen", side_effect=OSError("504")):
+            self.assertEqual([place["name"] for place in find_food_along_routes([NORTH_ROAD], "cafe")], ["Home bar"])
+
+    def test_hosted_site_lets_the_browser_ask_outside_italy(self) -> None:
+        self._use_own_copy("44.0000,11.0100,cafe,Home bar,\n")
+        self.assertIsNone(pois.question_for_browser([NORTH_ROAD]))  # a local install asks for itself
+        with patch.dict("os.environ", {"DMPROJECT_HOSTED": "1"}), patch("app.pois.urlopen") as asked:
+            self.assertIn("around:3000", pois.question_for_browser([NORTH_ROAD]))
+            bad = ["x", {"lat": "north", "lon": 1}, {"lat": 44.9, "lon": 11.0, "tags": "cafe"}, {"lat": 44.9}]
+            pois.remember_browser_answer([NORTH_ROAD], [*bad, _node(44.9, 11.01, amenity="cafe", name="Border bar")])
+            self.assertIsNone(pois.question_for_browser([NORTH_ROAD]))
+            names = [place["name"] for place in find_food_along_routes([NORTH_ROAD], "cafe")]
+            self.assertEqual(names, ["Border bar", "Home bar"])
+            with patch.object(pois.database, "trip_database") as trip:  # another visitor
+                trip.get.return_value = Path("other.db")
+                self.assertIsNotNone(pois.question_for_browser([NORTH_ROAD]))
+            with self.assertRaises(FoodLookupUnavailable):
+                find_food_along_routes([EAST_ROAD], "cafe")
+        asked.assert_not_called()
 
     def _search(self, places, mode: str, routes=None):
         def answer(request, timeout):
@@ -50,7 +99,7 @@ class FoodSearchTests(unittest.TestCase):
             ({"highway": "services", "name": "Secchia Ovest"}, "service_area"),
             ({"amenity": "restaurant", "cuisine": "sushi"}, None),
         ):
-            self.assertEqual(pois._classify_food(tags), kind, tags)
+            self.assertEqual(pois.classify_food(tags), kind, tags)
 
     def test_sit_down_pizzerias_near_the_road_are_found(self) -> None:
         found = self._search(
@@ -104,6 +153,15 @@ class FoodSearchTests(unittest.TestCase):
         shown = spread_along_route(self._search([*city, village], "cafe"))
         self.assertIn("Village", [place["name"] for place in shown])
         self.assertLess(len(shown), 10)
+
+
+    def test_the_copy_in_the_repository_can_be_read(self) -> None:
+        pois._own_places.cache_clear()
+        real = Path(pois.__file__).with_name("food_places.csv.gz")
+        with patch("app.pois.FOOD_PLACES_FILE", real):
+            places, covered = pois._own_places_near([[[44.6462, 10.9252], [44.5055, 11.3247]]])
+        self.assertTrue(covered)
+        self.assertEqual({place[2] for place in places}, set(pois.FOOD_KINDS))
 
 
 class OpeningHoursTests(unittest.TestCase):

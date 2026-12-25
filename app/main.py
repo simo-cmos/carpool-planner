@@ -31,7 +31,15 @@ from fastapi.templating import Jinja2Templates
 from app.database import init_db
 from app.geocoding import search_addresses
 from app.mapping import reverse_geocode
-from app.pois import FOOD_KINDS, FoodLookupUnavailable, find_food_along_routes, spread_along_route
+from app.pois import (
+    FOOD_KINDS,
+    OVERPASS_URLS,
+    FoodLookupUnavailable,
+    find_food_along_routes,
+    question_for_browser,
+    remember_browser_answer,
+    spread_along_route,
+)
 from app.costs import sync_fuel_prices
 from app.services.auth import (
     SESSION_COOKIE_NAME,
@@ -81,6 +89,7 @@ from app.services import (
     add_food_stop_to_map,
     choose_food_stop,
     current_plan,
+    food_stop_roads,
     food_vote_tally,
     guest_plan_status,
     hide_plan_from_guests,
@@ -168,7 +177,7 @@ FLASH_MESSAGES = {
     "workspace-imported": "Trip file opened. Your previous trip was saved first.",
 }
 LANGUAGE_COOKIE_NAME = "dmproject_lang"
-STATIC_ASSET_VERSION = "20261225-ux8"
+STATIC_ASSET_VERSION = "20261225-food9"
 FOOD_STOP_VOTE_OPTIONS = {
     "mcdonalds": "🍟 McDonald's",
     "burger_king": "🍔 Burger King",
@@ -1943,6 +1952,20 @@ def remove_ride_together_rule(request: Request, rule_index: int):
     return _redirect_to_page(request, page="plan", scroll="planner-ride-together-rules")
 
 
+@app.post("/api/food-stop-question")
+async def food_stop_question(request: Request):
+    """Say what the browser has to ask a food server before it sends the food stop form.
+
+    Called again with the answer, it keeps that for the form.
+    """
+    payload = await request.json()
+    roads = await run_in_threadpool(food_stop_roads)
+    if "elements" in payload:
+        await run_in_threadpool(remember_browser_answer, roads, payload["elements"])
+        return JSONResponse({"question": None})
+    return JSONResponse({"question": await run_in_threadpool(question_for_browser, roads), "servers": OVERPASS_URLS})
+
+
 @app.post("/food-stop")
 def add_food_stop(request: Request, kind: str = Form(""), minutes: int = Form(30)):
     """Add one shared food stop to the recommended plan."""
@@ -1952,7 +1975,12 @@ def add_food_stop(request: Request, kind: str = Form(""), minutes: int = Form(30
     except ValueError as problem:
         error = str(problem)
     except FoodLookupUnavailable:
-        error = "Food stops are unavailable right now. Try again in a minute."
+        # Only possible outside Italy, where there is no own copy of the places.
+        error = (
+            "Food stops work best in Italy in this demo. It is the land of food, after all."
+            if is_hosted()
+            else "Food stops are unavailable right now. Try again in a minute."
+        )
     if error:
         plan = current_plan()
         return render_home(
@@ -2676,6 +2704,12 @@ async def route_food_endpoint(request: Request):
     max_distance_km = float(payload.get("max_distance_km") or 3.0)
     if mode not in {*FOOD_KINDS, "off", "all"}:
         return JSONResponse({"error": "Unsupported food overlay mode.", "results": []}, status_code=400)
+    if "elements" in payload:
+        await run_in_threadpool(remember_browser_answer, routes, payload["elements"], max_distance_km)
+    elif mode != "off" and not payload.get("asked"):
+        question = await run_in_threadpool(question_for_browser, routes, max_distance_km)
+        if question:
+            return JSONResponse({"question": question, "servers": OVERPASS_URLS})
     try:
         # In a thread: the lookup can take seconds, and other visitors should not wait for it.
         results = await run_in_threadpool(find_food_along_routes, routes, mode, max_distance_km)
